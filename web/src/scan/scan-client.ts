@@ -2,6 +2,7 @@
 // promises and callbacks. The page never touches the engine directly.
 
 import type { DatabaseInfo, LookupResult, TableStats } from '../core/engine';
+import type { DbManifest } from '../db/manifest';
 import type { JobSummary, RequestErrorCode, WorkerRequest, WorkerResponse } from './protocol';
 import type { FileProgress, FileResult, ReadableBlob } from './scan-engine';
 
@@ -36,6 +37,8 @@ export interface DbLoaded {
   readonly info: DatabaseInfo;
   readonly stats: TableStats;
   readonly loadMs: number;
+  /** Set when the database was loaded from a manifest URL. */
+  readonly manifest: DbManifest | null;
 }
 
 export interface DbStatus {
@@ -106,7 +109,25 @@ export class ScanClient {
       [bytes],
     );
     if (reply.type === 'db-loaded') {
-      return { info: reply.info, stats: reply.stats, loadMs: reply.loadMs };
+      return { info: reply.info, stats: reply.stats, loadMs: reply.loadMs, manifest: reply.manifest };
+    }
+    throw new ScanClientError(reply.type === 'db-error' ? reply.error : 'unexpected_reply');
+  }
+
+  /**
+   * Has the worker download manifest.json and the database it names, from
+   * this site only, check that they match, and load the database.
+   */
+  async loadDatabaseFromUrl(manifestUrl: string | URL, options: { presizeTable?: boolean } = {}): Promise<DbLoaded> {
+    const href = typeof manifestUrl === 'string' ? manifestUrl : manifestUrl.href;
+    const reply = await this.#request((requestId) => ({
+      type: 'load-db-url',
+      requestId,
+      manifestUrl: href,
+      presizeTable: options.presizeTable ?? true,
+    }));
+    if (reply.type === 'db-loaded') {
+      return { info: reply.info, stats: reply.stats, loadMs: reply.loadMs, manifest: reply.manifest };
     }
     throw new ScanClientError(reply.type === 'db-error' ? reply.error : 'unexpected_reply');
   }

@@ -2,7 +2,7 @@
 // untrusted text (file names, family names) is written with textContent.
 
 import { collectFromDrop, collectFromFileList, entriesFromDataTransfer, type CollectedFile } from '../scan/collect-files';
-import { ScanClient, ScanClientError } from '../scan/scan-client';
+import { ScanClient, ScanClientError, type DbLoaded } from '../scan/scan-client';
 import type { FileResult, Verdict } from '../scan/scan-engine';
 
 const VERDICT_LABEL: Record<Verdict, string> = {
@@ -47,6 +47,24 @@ client.ready.then(
   },
 );
 
+function describeDatabase({ info, loadMs, manifest }: DbLoaded): string {
+  const sample = info.sample ? ', SAMPLE (synthetic test data)' : '';
+  const built = manifest === null ? '' : `, built ${manifest.generatedAt.slice(0, 10)}`;
+  const credit = manifest?.attribution ? `. ${manifest.attribution.text}` : '';
+  return `${String(info.entryCount)} entries from ${info.source}${sample}${built}, loaded in ${loadMs.toFixed(1)} ms${credit}`;
+}
+
+function showDbError(error: unknown): void {
+  dbStatus.textContent = `rejected: ${error instanceof ScanClientError ? error.code : 'read failed'}`;
+}
+
+// The database published with the site (the sample database until real data
+// may be published). Same origin; the worker checks it against its manifest.
+dbStatus.textContent = 'loading published database…';
+client.loadDatabaseFromUrl(new URL('db/manifest.json', document.baseURI)).then((loaded) => {
+  dbStatus.textContent = describeDatabase(loaded);
+}, showDbError);
+
 dbInput.addEventListener('change', () => {
   const file = dbInput.files?.[0];
   if (file === undefined) {
@@ -56,15 +74,9 @@ dbInput.addEventListener('change', () => {
   file
     .arrayBuffer()
     .then((bytes) => client.loadDatabase(bytes))
-    .then(
-      ({ info, loadMs }) => {
-        const sample = info.sample ? ', sample data' : '';
-        dbStatus.textContent = `${info.entryCount} entries from ${info.source}${sample}, loaded in ${loadMs.toFixed(1)} ms`;
-      },
-      (error: unknown) => {
-        dbStatus.textContent = `rejected: ${error instanceof ScanClientError ? error.code : 'read failed'}`;
-      },
-    );
+    .then((loaded) => {
+      dbStatus.textContent = describeDatabase(loaded);
+    }, showDbError);
 });
 
 interface Row {

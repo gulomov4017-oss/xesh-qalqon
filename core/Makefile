@@ -5,6 +5,8 @@
 #   make mutants     plant deliberate bugs and check that the tests catch each one
 #   make bench       -O3 benchmark, no sanitizers (BENCH_ARGS=<entries> to change n)
 #   make xqsum       sha256sum-compatible tool built on xq::Sha256
+#   make xqdbcheck   load a signatures.bin with the real loader, print JSON
+#                    (the C++ half of the database publishing gate)
 #   make wasm        WebAssembly build for the browser worker (needs Emscripten:
 #                    source ~/emsdk/emsdk_env.sh; version in ../.emsdk-version)
 #   make clean
@@ -53,7 +55,7 @@ WASM_FLAGS := $(STD) $(WARNINGS) $(INCLUDES) -O3 -fno-exceptions -lembind \
 	-sENVIRONMENT=worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
 	-sDYNAMIC_EXECUTION=0
 
-.PHONY: all test crosscheck mutants bench xqsum wasm clean
+.PHONY: all test crosscheck mutants bench xqsum xqdbcheck wasm clean
 
 all: test
 
@@ -72,6 +74,13 @@ $(BUILD)/xqsum: tools/xqsum.cpp $(CORE_SRC) $(CORE_HDR) | $(BUILD)
 	$(CXX) $(DEBUG_FLAGS) tools/xqsum.cpp $(CORE_SRC) -o $@
 
 xqsum: $(BUILD)/xqsum
+
+# Sanitizer build as well: the gate also checks our loader for memory errors
+# on every database it is about to publish.
+$(BUILD)/xqdbcheck: tools/xqdbcheck.cpp $(CORE_SRC) $(CORE_HDR) | $(BUILD)
+	$(CXX) $(DEBUG_FLAGS) tools/xqdbcheck.cpp $(CORE_SRC) -o $@
+
+xqdbcheck: $(BUILD)/xqdbcheck
 
 crosscheck: $(BUILD)/xqsum
 	bash tests/crosscheck.sh $(abspath $(BUILD)/xqsum) $(abspath $(BUILD)/crosscheck)

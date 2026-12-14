@@ -5,6 +5,8 @@
 // a future bug into a clear 'bad-request' instead of a crash.
 
 import type { DatabaseInfo, DbLoadError, LookupResult, TableStats } from '../core/engine';
+import type { DbFetchError } from '../db/fetch-db';
+import type { DbManifest } from '../db/manifest';
 import type { FileProgress, FileResult, ReadableBlob } from './scan-engine';
 
 /** Most hashes accepted in one lookup request (IOC paste). */
@@ -16,6 +18,8 @@ export const MAX_SCAN_FILES = 100_000;
 /** Allowed range for a scan job's chunk size (measurements, ADR 0005). */
 export const MIN_CHUNK_SIZE = 64 * 1024;
 export const MAX_CHUNK_SIZE = 64 * 1024 * 1024;
+/** Longest manifest URL accepted. */
+export const MAX_URL_LENGTH = 2048;
 
 export interface ScanFileRequest {
   readonly id: number;
@@ -24,6 +28,13 @@ export interface ScanFileRequest {
 
 export type WorkerRequest =
   | { readonly type: 'load-db'; readonly requestId: number; readonly bytes: ArrayBuffer; readonly presizeTable: boolean }
+  | {
+      /** Fetch manifest.json (same origin only) and the .bin file it names, then load it. */
+      readonly type: 'load-db-url';
+      readonly requestId: number;
+      readonly manifestUrl: string;
+      readonly presizeTable: boolean;
+    }
   | { readonly type: 'db-status'; readonly requestId: number }
   | { readonly type: 'lookup'; readonly requestId: number; readonly hashes: readonly string[] }
   | {
@@ -53,8 +64,10 @@ export type WorkerResponse =
       readonly info: DatabaseInfo;
       readonly stats: TableStats;
       readonly loadMs: number;
+      /** Set when the database came from a manifest (load-db-url). */
+      readonly manifest: DbManifest | null;
     }
-  | { readonly type: 'db-error'; readonly requestId: number; readonly error: DbLoadError }
+  | { readonly type: 'db-error'; readonly requestId: number; readonly error: DbLoadError | DbFetchError }
   | {
       readonly type: 'db-status';
       readonly requestId: number;
@@ -107,6 +120,13 @@ export function parseRequest(data: unknown): WorkerRequest | null {
         return null;
       }
       return { type: 'load-db', requestId, bytes, presizeTable: presizeTable !== false };
+    }
+    case 'load-db-url': {
+      const { requestId, manifestUrl, presizeTable } = data;
+      if (!isId(requestId) || typeof manifestUrl !== 'string' || manifestUrl.length > MAX_URL_LENGTH) {
+        return null;
+      }
+      return { type: 'load-db-url', requestId, manifestUrl, presizeTable: presizeTable !== false };
     }
     case 'db-status': {
       const { requestId } = data;

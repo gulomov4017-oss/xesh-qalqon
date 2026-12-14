@@ -1,6 +1,7 @@
 # CI: runs on every push and pull request.
 #   secrets  secret scan of the tree and the whole git history
-#   native   C++ engine under sanitizers, cross-check, mutation check
+#   native   C++ engine under sanitizers, cross-check, mutation check,
+#            database builder (Python) checked against the C++ loader
 #   web      the same engine built to WebAssembly, the worker and the page:
 #            unit tests, >4 GiB test, production build, size budget, e2e
 name: CI
@@ -63,6 +64,12 @@ jobs:
       - name: Benchmark smoke run (small n, numbers not compared)
         run: make bench BENCH_ARGS=100000
 
+      - name: Python version (database builder needs >= 3.10)
+        run: python3 --version
+
+      - name: Database builder tests (Python reader vs C++ loader on the same files)
+        run: make db-test
+
   web:
     name: WebAssembly + web
     runs-on: ubuntu-latest
@@ -91,6 +98,13 @@ jobs:
 
       - name: Build the engine to WebAssembly (-Werror)
         run: source "$EMSDK_ENV" && make wasm
+
+      # xqdbcheck (the C++ half of the database gate) is a sanitizer build.
+      - name: ASan-compatible ASLR setting
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Sample database (built and gated like a real one)
+        run: make sample-db
 
       - name: Install dependencies (exact versions from package-lock.json)
         working-directory: web

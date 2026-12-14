@@ -18,7 +18,7 @@ test('@bench chunk size vs throughput in the browser', async ({ page }) => {
     for (let run = 1; run <= 3; run += 1) {
       await page.locator('#bench').click();
       const result = page.locator('#results tr').nth(run - 1);
-      await expect(result.locator('td.verdict')).toHaveText('Error (no-database)', { timeout: 120_000 });
+      await expect(result.locator('td.verdict')).toHaveText('Not in known-malware list', { timeout: 120_000 });
       speeds.push(Number(await result.locator('td.speed').textContent()));
     }
     // Run 1 is the cold start (JIT warm-up); report the best warm run.
@@ -42,7 +42,7 @@ test('@bench real file from disk', async ({ page }) => {
   for (let run = 1; run <= 3; run += 1) {
     await page.locator('#file-input').setInputFiles(benchFile ?? '');
     const result = page.locator('#results tr').nth(run - 1);
-    await expect(result.locator('td.verdict')).toHaveText('Error (no-database)', { timeout: 300_000 });
+    await expect(result.locator('td.verdict')).toHaveText('Not in known-malware list', { timeout: 300_000 });
     speeds.push(Number(await result.locator('td.speed').textContent()));
   }
   console.log(`\nReal file from disk, 4 MiB chunks: cold ${speeds[0]} MB/s, warm ${Math.max(...speeds.slice(1))} MB/s`);

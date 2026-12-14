@@ -1,10 +1,13 @@
 # signatures.bin — format version 1
 
 The signature database is one binary file. The C++ loader
-(`core/src/signature_db.cpp`) reads it; the Python builder (`tools/db`, phase 3)
-writes it. The C++ test writer (`core/tests/support/db_writer.cpp`) follows the
-same rules. Two independent implementations agreeing on the bytes is the test
-of this document.
+(`core/src/signature_db.cpp`) reads it; the Python builder (`tools/db`) writes
+it and reads it back. The C++ and TypeScript test writers
+(`core/tests/support/db_writer.cpp`, `web/test/support/db-writer.ts`) follow
+the same rules. `testdata/db-v1-golden.json` pins the exact bytes the Python
+and TypeScript writers must produce, and `tools/db/tests/test_cross_cpp.py`
+checks that the Python reader and the C++ loader give the same verdict on the
+same files.
 
 All integers are **little-endian**. All offsets are from the start of the file.
 
@@ -83,8 +86,48 @@ and no database. The loader never keeps pointers into the input buffer.
 data, so **gzip cannot compress them**: a 1.2-million-entry file is ~43 MB on
 the wire, too.
 
-## `manifest.json` (phase 3)
+## `manifest.json`
 
-Published next to the `.bin` file: format version, database version/date,
-entry count, size in bytes, SHA-256 of the whole `.bin` file, file name, and
-whether it is sample data.
+Published next to the `.bin` file. The site reads it first, then downloads
+the file it names and checks the file's header against it before loading.
+Writer and rules: `tools/db/xqdb/manifest.py`; browser parser:
+`web/src/db/manifest.ts`; shared test cases:
+`testdata/manifest-v1-cases.json`. Unknown fields are ignored; every listed
+field is checked. All numbers are integers ≤ 2^53 − 1 (exact in JavaScript).
+
+| Field | Type | Rule |
+|---|---|---|
+| `schema` | 1 | Any other value: reject. |
+| `format_version` | 1 | The `.bin` format version. |
+| `file` | string | `[a-z0-9][a-z0-9._-]{0,59}\.bin`: a name in the same directory, no `/`, no `..`. |
+| `bytes` | integer ≥ 96 | Exact size of the file. |
+| `sha256` | 64 lowercase hex | SHA-256 of the whole file (for `sha256sum`). |
+| `integrity` | 64 lowercase hex | The header's integrity field. |
+| `entries`, `families` | integer ≥ 0 | As in the header. |
+| `source` | 1–32 printable ASCII | As in the header. |
+| `sample` | boolean | The header's `SAMPLE` flag. |
+| `generated_at` | `YYYY-MM-DDTHH:MM:SSZ` | Build time, UTC. |
+| `first_seen` | `{"from","to"}` dates or `null` | Oldest and newest first-seen day in the file. |
+| `window_days` | integer ≥ 1 or `null` | Set when only the newest N days were kept (size budget). |
+| `attribution` | `{"text","url"}` or `null` | Text ≤ 200 characters, `https:` URL. Shown as plain text. |
+
+Example (the sample database):
+
+```json
+{
+  "schema": 1,
+  "format_version": 1,
+  "file": "signatures.bin",
+  "bytes": 720789,
+  "sha256": "00b1a7f4ad5a8aa5960bc726bc18ce387d64afa10fdf5cb4c8e2924c1411701d",
+  "integrity": "9329765a3167ab69bd2b6c77ea1a82d15c1e68da736f13f758d9d5569b1d4e3d",
+  "entries": 20017,
+  "families": 3,
+  "source": "SAMPLE",
+  "sample": true,
+  "generated_at": "2026-12-14T00:00:00Z",
+  "first_seen": { "from": "2024-01-01", "to": "2026-10-02" },
+  "window_days": null,
+  "attribution": null
+}
+```

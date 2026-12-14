@@ -36,6 +36,9 @@ async function open(page: Page): Promise<Watch> {
   });
   await page.goto('/');
   await expect(page.locator('#engine-status')).toHaveText(/^ready/);
+  // The published sample database loads by itself; wait for it so every
+  // test starts from the same state.
+  await expect(page.locator('#db-status')).toHaveText(/ entries from SAMPLE, SAMPLE \(synthetic test data\)/);
   return watch;
 }
 
@@ -55,7 +58,7 @@ test('a file named like HTML is hashed and its name shown as plain text', async 
   await page.locator('#file-input').setInputFiles({ name, mimeType: 'text/plain', buffer: NodeBuffer.from('abc') });
 
   const result = row(page, name);
-  await expect(result.locator('td.verdict')).toHaveText('Error (no-database)');
+  await expect(result.locator('td.verdict')).toHaveText('Not in known-malware list');
   await expect(result.locator('td.sha256')).toHaveText(
     'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
   );
@@ -72,7 +75,7 @@ test('with a database: known file is "Known malicious", other file "Not in known
     source: 'E2E',
   });
   await page.locator('#db-input').setInputFiles({ name: 'test.bin', mimeType: 'application/octet-stream', buffer: NodeBuffer.from(db) });
-  await expect(page.locator('#db-status')).toHaveText(/^1 entries from E2E, sample data/);
+  await expect(page.locator('#db-status')).toHaveText(/^1 entries from E2E, SAMPLE \(synthetic test data\), loaded/);
 
   const other = encoder.encode('just a normal file');
   await page.locator('#file-input').setInputFiles([
@@ -100,7 +103,7 @@ test('hashing throughput in the browser (256 MiB benchmark, cold then warm)', as
   for (let run = 1; run <= 2; run += 1) {
     await page.locator('#bench').click();
     const result = page.locator('#results tr').nth(run - 1);
-    await expect(result.locator('td.verdict')).toHaveText('Error (no-database)', { timeout: 60_000 });
+    await expect(result.locator('td.verdict')).toHaveText('Not in known-malware list', { timeout: 60_000 });
     speeds.push(Number(await result.locator('td.speed').textContent()));
   }
   expect(Math.min(...speeds)).toBeGreaterThan(10);

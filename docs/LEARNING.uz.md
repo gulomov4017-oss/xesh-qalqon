@@ -306,3 +306,141 @@ qilib olmaydi**. Bu masala 6-bosqichdagi tahdid modeliga yozildi.
     Build `DYNAMIC_EXECUTION=0` bilan qilinadi, glue'da `eval` yo'qligini unit
     test tekshiradi. E2e testi esa haqiqiy Chrome'da CSP buzilishlari 0 ta
     ekanini tasdiqlaydi.
+
+---
+
+## 3-bosqich: Baza quvuri (DB pipeline)
+
+### 1. Quvur: zavod konveyeri
+
+Baza bitta buyruq bilan emas, konveyerdagi kabi bosqichma-bosqich yasaladi:
+manba → o'qish (parse) → takrorlarni birlashtirish → o'lcham byudjeti →
+yozish → qayta o'qib tekshirish → darvoza (gate) → nashr. Har bosqich faqat
+bitta ishni qiladi va oldingisining natijasiga ishonmaydi. Kod:
+`tools/db/xqdb/`, faqat Python standart kutubxonasi.
+
+### 2. Litsenziya: kutubxona kitobi
+
+Kutubxona kitobini o'qish mumkin, lekin nusxa ko'paytirib tarqatish mumkin
+emas. abuse.ch shartlari ham shunday: notijorat foydalanish bepul, lekin
+ulardan olingan ma'lumotdan yasalgan narsani (derivative work) **roziliksiz
+nashr qilib bo'lmaydi** (§7.3). Shuning uchun:
+
+- quvur haqiqiy bazani har kuni yasaydi va tekshiradi, lekin nashr qilmaydi;
+- nashr faqat `XQ_PUBLISH_REAL_DB = true` bo'lganda ishlaydi. Bu o'zgaruvchi
+  "eshik qulfi": uni rozilik xati kelgandan keyingina ochasiz;
+- sayt hozircha **namuna bazani** ko'rsatadi va "SAMPLE" deb aniq yozadi.
+
+Boshqa manbalar ham tekshirildi. YARAify CC0, lekin ommaviy eksporti yo'q.
+Feodo/SSLBL'da fayl xeshlari yo'q. SOREL qayta tarqatishni taqiqlaydi.
+EMBER2024 esa Apache-2.0, lekin 2024-yil dekabrda to'xtagan "surat".
+
+### 3. Maxfiy kalit: uy kaliti
+
+Auth-Key uy kalitiga o'xshaydi: uni hech kimga ko'rsatmaysiz, devorga ham
+osib qo'ymaysiz. Kalit faqat `ABUSE_CH_AUTH_KEY` muhit o'zgaruvchisidan
+o'qiladi va faqat bitta URL ichiga qo'yiladi. U hech qachon chop etilmaydi,
+keshga yozilmaydi va xato xabariga tushmaydi.
+
+Test qiziq xatoni topdi. Yuklab olish xatosida Python'ning `HTTPError`
+obyekti URL'ni (demak kalitni ham) eslab qoladi. Obyekt yopilmasa, Python
+keyinroq `ResourceWarning` chiqaradi va o'sha URL ekranga tushadi. Bu
+kiyimni kimyoviy tozalashga berib, cho'ntakda kalitni unutib qoldirishga
+o'xshaydi. Endi xato obyekti darhol yopiladi, xabar esa `except` blokidan
+tashqarida yangidan yaratiladi (traceback'da eski xato qolmaydi). Testlar
+stdout, stderr, traceback va kesh fayllarida kalit yo'qligini tekshiradi.
+Ataylab "sizdiruvchi" kod qo'yib ko'rilganda testlar yiqildi.
+
+### 4. Tezlik chegarasi va kesh: quduqdan kuniga bir chelak
+
+abuse.ch so'raydi: "recent" ro'yxatni 5 daqiqada bir martadan, to'liq
+dumpni soatiga bir martadan ko'p olmang. Bizning quvur yanada qattiqroq:
+kuniga bir marta. Bundan tez-tez so'ralsa, keshdagi nusxa ishlatiladi (u
+SHA-256 bilan tekshiriladi). Provayder qo'ygan minimumdan pastga hatto
+`--max-age-hours 0` bilan ham tushib bo'lmaydi.
+
+### 5. O'lcham byudjeti: chamadonga sig'dirish
+
+SHA-256 xeshlar tasodifiy baytlarga o'xshaydi, shuning uchun gzip ularni
+deyarli siqmaydi (14,98 MB → 14,54 MB). Shu sabab byudjet xom hajmga
+qo'llanadi: 15 MB ≈ 416 000 ta yozuv. Hammasi sig'masa, chamadonga eng yangi
+kiyimlarni solgandek, **eng oxirgi N kunni** olamiz. N ikkilik qidiruv
+(binary search) bilan topiladi: N oshgani sari hajm kamaymaydi. Hisobot
+variantlarni ham ko'rsatadi: 7, 30, 90, 180, 365, 730 kun.
+
+### 6. Darvoza (gate): ikki xil kassir
+
+Bank pulni ikki kassirga alohida sanatadi. Baza ham nashrdan oldin ikki
+mustaqil dasturdan o'tadi: Python o'quvchisi va C++ yuklovchi (`xqdbcheck`,
+sanitizer bilan; brauzerda ishlaydigan kodning o'zi). Ikkalasi ham faylni
+qabul qilishi va manifest bilan kelishishi kerak. Qo'shimcha shartlar: baza
+bo'sh emas, namuna emas, oldingisining kamida 50 % hajmida (yarmiga tushib
+qolsa, upstream eksporti buzilgan bo'lishi mumkin). Biror qadam yiqilsa,
+hech narsa nashr qilinmaydi va eski baza joyida qoladi.
+
+**Differensial test:** 159 ta fayl (to'g'ri fayllar, bit almashtirishlar,
+qayta muhrlangan buzilishlar, yolg'on sanoqlar, kesilgan fayllar) ikkala
+dasturga beriladi. Ikkalasi bir xil hukm chiqarishi shart: bir xil xato kodi
+yoki "ok". 11 xil xato kodi qamrab olindi.
+
+### 7. Oltin fayl: metr etaloni
+
+Parijda "metr" etaloni saqlanadi va hamma o'lchagichlar u bilan
+solishtiriladi. `testdata/db-v1-golden.json` ham shunday etalon: kirill,
+xitoy, emoji va `<img …>` ko'rinishidagi oila nomlari, 64 baytlik nom, "noma'lum"
+qiymatlar. Python va TypeScript yozuvchilari undan **bayt-baytigacha bir xil**
+fayl chiqarishi kerak, C++ yuklovchi esa har qiymatni qaytarib o'qishi kerak.
+Uch til, bitta haqiqat.
+
+### 8. Manifest: yuk xati
+
+Do'konga tovar kelganda yuk xati (nakladnoy) bilan solishtiriladi: soni,
+og'irligi, muhri. `manifest.json` ham shunday. Brauzer avval manifestni
+o'qiydi va har maydonini tekshiradi (fayl nomida `/` va `..` bo'lmasin,
+URL faqat `https:` bo'lsin, sonlar JavaScript aniq ifodalay oladigan
+chegarada bo'lsin). Keyin `.bin` faylni faqat o'z saytidan oladi: cookie'siz,
+yo'naltirishsiz (redirect), e'lon qilingan hajmdan ortiq o'qimasdan. Fayl
+sarlavhasi manifestga mos kelishi kerak, yuklovchi esa butun faylning
+muhrini tekshiradi. Mos kelmasa, eski baza joyida qoladi va sababi
+ko'rsatiladi. Manifest qoidalari uchun test holatlari Python va TypeScript
+o'rtasida umumiy fayldan olinadi: `testdata/manifest-v1-cases.json`.
+
+### 9. Namuna baza: o't o'chirish mashqi
+
+Haqiqiy yong'insiz mashq qilinadi. Namuna bazada EICAR test faylining
+xeshi bor (faylning o'zi repoda yo'q), 16 ta "sintetik test fayli" bor
+(`XeshQalqon synthetic test file #1` qatori va hokazo, istalgan odam
+yaratishi mumkin) va 20 000 ta to'ldiruvchi xesh. Baza har safar bir xil
+baytlardan iborat chiqadi, ya'ni deterministik (SHA-256 testda qotirilgan).
+E2e testi uni saytda avtomatik yuklaydi va sintetik faylni "Known malicious"
+deb topadi.
+
+### Himoya savollari (3-bosqich)
+
+16. **Nega MalwareBazaar bazasi hozir saytda yo'q?**
+    Shartlarning §7.3 bandi hosila ishni roziliksiz nashr qilishni
+    taqiqlaydi. Quvur tayyor va har kuni tekshiriladi, nashr esa bitta
+    o'zgaruvchi bilan rozilik kelgandan keyin yoqiladi.
+17. **Kalit sizib chiqmasligini qanday isbotlaysiz?**
+    Kalit faqat muhit o'zgaruvchisidan o'qiladi. Xatolar yangidan yaratiladi,
+    `HTTPError` darhol yopiladi, CLI traceback chiqarmaydi. Testlar soxta
+    kalit bilan barcha chiqishlarni tekshiradi, ataylab qo'yilgan
+    "sizdiruvchi" mutant esa ushlandi.
+18. **Nega byudjet gzip emas, xom hajmga qo'llanadi?**
+    Xeshlar siqilmaydi (3 % atrofida), Pages esa `.bin` faylni siqmasdan
+    yuborishi mumkin. Foydalanuvchi eng yomon holatda xom hajmni yuklaydi.
+19. **Upstream format o'zgarsa nima bo'ladi?**
+    Ustunlar nomi bo'yicha topiladi. `sha256_hash` sarlavhasi yo'q bo'lsa
+    yoki qatorlarning 1 % dan ko'pi buzuq bo'lsa, quvur to'xtaydi. Buzuq
+    baza nashr qilinmaydi, eski baza qoladi.
+20. **Python o'quvchisi C++ yuklovchi bilan bir xil ishlashini qanday
+    bilasiz?** Differensial test: 159 fayl, ikkalasining hukmi taqqoslanadi.
+    Ikkalasi ham bir xil tartibda tekshiradi, shuning uchun xato kodlari ham
+    mos tushadi.
+21. **Brauzer yolg'on manifestdan qanday himoyalanadi?**
+    Har maydon tekshiriladi, fayl faqat o'sha saytdan olinadi va e'lon
+    qilingan hajmdan ortiq o'qilmaydi. Sarlavha manifestga solishtiriladi,
+    butun fayl muhri esa C++ yuklovchida tekshiriladi.
+22. **15 MB baza brauzerda qancha vaqtda yuklanadi?**
+    415 567 yozuvli fayl WASM'da sovuq holda 177 ms, iliq holda ~140 ms'da
+    yuklanadi. Qidiruv: topilganda 154 ns, topilmaganda 98 ns.

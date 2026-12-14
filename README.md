@@ -5,7 +5,7 @@ the site computes each file's SHA-256 locally and looks it up in a database of
 known-malicious hashes. Files never leave your computer: hashing and lookup run
 entirely in your browser, in our own C++ engine compiled to WebAssembly.
 
-> Status: **work in progress — phase 2 of 7 (WebAssembly + worker)**. There
+> Status: **work in progress — phase 3 of 7 (database pipeline)**. There
 > is a developer test page but no real interface yet (phase 4). Full
 > documentation, screenshots and an Uzbek README arrive in phase 7.
 
@@ -18,6 +18,8 @@ entirely in your browser, in our own C++ engine compiled to WebAssembly.
   index-pool storage, automatic rehash at load factor > 1.0, statistics.
 - `SignatureDb` — validating loader for the binary database format
   ([docs/db-format.md](docs/db-format.md)).
+- `tools/xqdbcheck` — loads a database with that loader and prints JSON; the
+  C++ half of the publishing gate.
 
 `core/bindings/` — JavaScript bindings (Emscripten embind). The same engine
 is built to WebAssembly and runs only inside a Web Worker.
@@ -29,21 +31,30 @@ is built to WebAssembly and runs only inside a Web Worker.
   cancel, the worker message protocol and its client, folder walking for
   drag-and-drop and `<input webkitdirectory>`.
 - `src/workers/` — the scan worker.
+- `src/db/` — downloads `manifest.json` and the database it names (same
+  origin only) and checks that they match before loading.
 - `index.html` + `src/harness/` — temporary developer page (replaced in
   phase 4).
+
+`tools/db/` — the database builder (Python, standard library only): sample
+data, MalwareBazaar export, EMBER2024 files → `signatures.bin` +
+`manifest.json`, size budget, publishing gate. See
+[docs/db-pipeline.md](docs/db-pipeline.md).
 
 Design decisions: [docs/adr/](docs/adr/).
 
 ## Build and test
 
-Requirements: `g++` (C++17), `make`, `python3`, coreutils, Node ≥ 22.12 and
-Emscripten (version in [.emsdk-version](.emsdk-version)).
+Requirements: `g++` (C++17), `make`, Python ≥ 3.10, coreutils, Node ≥ 22.12
+and Emscripten (version in [.emsdk-version](.emsdk-version)).
 
 ```bash
 source ~/emsdk/emsdk_env.sh   # wherever Emscripten is installed
 
 make check-native   # secret scan + scanner tests + C++ tests (ASan/UBSan)
                     # + SHA-256 cross-check vs. sha256sum + mutation check
+                    # + database builder tests (Python vs. C++ loader)
+make sample-db      # build + gate the sample database into web/public/db
 make web-check      # WebAssembly build, type check, lint, unit tests,
                     # production build, size budget
 make web-slow       # hash 4 GiB + 3 bytes through WebAssembly
@@ -67,10 +78,20 @@ not detected. Results are *Known malicious*, *Not in known-malware list* or
 
 ## Data
 
-The signature data source is MalwareBazaar (abuse.ch). Its Terms of Use do not
-grant redistribution of derived data, so the public site will ship a
-**synthetic sample database** only; users can build a database locally with
-their own abuse.ch key and load it in their browser. Details in phase 3.
+The real data source is [MalwareBazaar](https://bazaar.abuse.ch/) by abuse.ch.
+Its Terms of Use require abuse.ch's consent before derived data is published;
+the maintainer is asking for it. Until it is granted the public site ships a
+**sample database** (the EICAR test file's hash plus synthetic test data,
+clearly labelled), and you can build a real database locally with your own
+free abuse.ch key and load it in your browser:
+
+```bash
+read -rs ABUSE_CH_AUTH_KEY && export ABUSE_CH_AUTH_KEY   # never in a file or the command line
+python3 -I tools/db/build_db.py malwarebazaar --out ~/xq-db
+```
+
+Details, sources considered, and the publishing gate:
+[docs/db-pipeline.md](docs/db-pipeline.md).
 
 ## License
 

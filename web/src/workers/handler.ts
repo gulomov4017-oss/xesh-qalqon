@@ -6,6 +6,8 @@
 // answered immediately; lookups only read the database.
 
 import { EngineError, type Engine, type LookupResult } from '../core/engine';
+import { DbFetchFailure, fetchDatabase, resolveManifestUrl, type FetchLike } from '../db/fetch-db';
+import type { DbManifest } from '../db/manifest';
 import { parseRequest, routingIds, type WorkerRequest, type WorkerResponse } from '../scan/protocol';
 import { DEFAULT_YIELD_INTERVAL_MS, scanFile, yieldToEventLoop } from '../scan/scan-engine';
 
@@ -14,6 +16,15 @@ export interface HandlerOptions {
   readonly progressIntervalMs?: number;
   readonly yieldIntervalMs?: number;
   readonly now?: () => number;
+  /** For load-db-url. Default: the global fetch. */
+  readonly fetch?: FetchLike;
+  /** The only origin load-db-url may fetch from. Default: the worker's own. */
+  readonly origin?: string;
+}
+
+function defaultOrigin(): string {
+  const location = (globalThis as { location?: { origin?: unknown } }).location;
+  return typeof location?.origin === 'string' ? location.origin : 'null';
 }
 
 export type Post = (message: WorkerResponse, transfer?: Transferable[]) => void;
@@ -33,16 +44,37 @@ export function createHandler(engine: Engine, post: Post, options: HandlerOption
     });
   };
 
-  const loadDb = (request: Extract<WorkerRequest, { type: 'load-db' }>): void => {
+  const fetchFn: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+  const origin = options.origin ?? defaultOrigin();
+
+  const loadBytes = (requestId: number, bytes: Uint8Array, presizeTable: boolean, manifest: DbManifest | null): void => {
     const start = now();
-    const outcome = database.load(new Uint8Array(request.bytes), { presizeTable: request.presizeTable });
+    const outcome = database.load(bytes, { presizeTable });
     const loadMs = now() - start;
     const info = database.info();
     if (!outcome.ok || info === null) {
-      post({ type: 'db-error', requestId: request.requestId, error: outcome.ok ? 'internal' : outcome.error });
+      post({ type: 'db-error', requestId, error: outcome.ok ? 'internal' : outcome.error });
       return;
     }
-    post({ type: 'db-loaded', requestId: request.requestId, info, stats: database.stats(), loadMs });
+    post({ type: 'db-loaded', requestId, info, stats: database.stats(), loadMs, manifest });
+  };
+
+  const loadFromUrl = async (request: Extract<WorkerRequest, { type: 'load-db-url' }>): Promise<void> => {
+    let fetched;
+    try {
+      fetched = await fetchDatabase(resolveManifestUrl(request.manifestUrl, origin), fetchFn);
+    } catch (error: unknown) {
+      post({
+        type: 'db-error',
+        requestId: request.requestId,
+        error: error instanceof DbFetchFailure ? error.code : 'database_unavailable',
+      });
+      return;
+    }
+    // The header already matched the manifest (entries, families, sample
+    // flag, integrity seal); the loader now verifies the seal over every
+    // byte, so a database that loads is exactly the one described.
+    loadBytes(request.requestId, fetched.bytes, request.presizeTable, fetched.manifest);
   };
 
   const runScan = async (request: Extract<WorkerRequest, { type: 'scan' }>): Promise<void> => {
@@ -118,8 +150,11 @@ export function createHandler(engine: Engine, post: Post, options: HandlerOption
     switch (request.type) {
       case 'load-db':
         enqueue(() => {
-          loadDb(request);
+          loadBytes(request.requestId, new Uint8Array(request.bytes), request.presizeTable, null);
         });
+        break;
+      case 'load-db-url':
+        enqueue(() => loadFromUrl(request));
         break;
       case 'scan':
         queuedJobs.add(request.jobId);

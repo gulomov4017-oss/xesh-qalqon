@@ -1,0 +1,306 @@
+{
+  "description": "manifest.json schema 1 cases shared by tools/db (Python) and web/src/db/manifest.ts. 'valid' describes the bytes of testdata/db-v1-golden.json; each 'invalid' change, applied to it, must be rejected by both.",
+  "valid": {
+    "schema": 1,
+    "format_version": 1,
+    "file": "golden-v1.bin",
+    "bytes": 778,
+    "sha256": "734b8b1327235b1063175986af26fa11c0be46a12e92c0dec990428e417fc5b7",
+    "integrity": "7298909ffcdb64038a5a12ce50cdf968cb9ed9c3a86bd6ff40ef93ec32b93506",
+    "entries": 12,
+    "families": 9,
+    "source": "Golden v1",
+    "sample": true,
+    "generated_at": "2026-12-14T00:00:00Z",
+    "first_seen": {
+      "from": "1970-01-01",
+      "to": "2149-06-05"
+    },
+    "window_days": 365,
+    "attribution": {
+      "text": "Test attribution <b>not markup</b>",
+      "url": "https://example.org/data"
+    }
+  },
+  "invalid": [
+    {
+      "why": "unknown schema",
+      "change": {
+        "schema": 2
+      }
+    },
+    {
+      "why": "bool is not a number",
+      "change": {
+        "schema": true
+      }
+    },
+    {
+      "why": "string",
+      "change": {
+        "schema": "1"
+      }
+    },
+    {
+      "why": "newer format",
+      "change": {
+        "format_version": 2
+      }
+    },
+    {
+      "why": "path traversal",
+      "change": {
+        "file": "../signatures.bin"
+      }
+    },
+    {
+      "why": "subdirectory",
+      "change": {
+        "file": "db/signatures.bin"
+      }
+    },
+    {
+      "why": "upper case",
+      "change": {
+        "file": "SIGNATURES.bin"
+      }
+    },
+    {
+      "why": "not .bin",
+      "change": {
+        "file": "signatures.exe"
+      }
+    },
+    {
+      "why": "no name",
+      "change": {
+        "file": ".bin"
+      }
+    },
+    {
+      "why": "too long",
+      "change": {
+        "file": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.bin"
+      }
+    },
+    {
+      "why": "absolute URL",
+      "change": {
+        "file": "https://evil.example/x.bin"
+      }
+    },
+    {
+      "why": "percent-encoding",
+      "change": {
+        "file": "%2e%2e.bin"
+      }
+    },
+    {
+      "why": "smaller than a header",
+      "change": {
+        "bytes": 95
+      }
+    },
+    {
+      "why": "not an integer",
+      "change": {
+        "bytes": 1.5
+      }
+    },
+    {
+      "why": "bool",
+      "change": {
+        "bytes": true
+      }
+    },
+    {
+      "why": "not a safe integer",
+      "change": {
+        "bytes": 9007199254740993
+      }
+    },
+    {
+      "why": "upper-case hex",
+      "change": {
+        "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    },
+    {
+      "why": "short",
+      "change": {
+        "sha256": "000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "why": "missing",
+      "change": {
+        "integrity": null
+      }
+    },
+    {
+      "why": "negative",
+      "change": {
+        "entries": -1
+      }
+    },
+    {
+      "why": "string",
+      "change": {
+        "families": "1"
+      }
+    },
+    {
+      "why": "number for boolean",
+      "change": {
+        "sample": 1
+      }
+    },
+    {
+      "why": "empty source",
+      "change": {
+        "source": ""
+      }
+    },
+    {
+      "why": "non-ASCII source",
+      "change": {
+        "source": "é"
+      }
+    },
+    {
+      "why": "long source",
+      "change": {
+        "source": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "why": "control character",
+      "change": {
+        "source": "tab\there"
+      }
+    },
+    {
+      "why": "date only",
+      "change": {
+        "generated_at": "2026-12-14"
+      }
+    },
+    {
+      "why": "markup",
+      "change": {
+        "generated_at": "<b>"
+      }
+    },
+    {
+      "why": "reversed range",
+      "change": {
+        "first_seen": {
+          "from": "2024-01-02",
+          "to": "2024-01-01"
+        }
+      }
+    },
+    {
+      "why": "not dates",
+      "change": {
+        "first_seen": {
+          "from": "x",
+          "to": "y"
+        }
+      }
+    },
+    {
+      "why": "impossible date",
+      "change": {
+        "first_seen": {
+          "from": "2024-02-30",
+          "to": "2024-03-01"
+        }
+      }
+    },
+    {
+      "why": "array",
+      "change": {
+        "first_seen": []
+      }
+    },
+    {
+      "why": "missing to",
+      "change": {
+        "first_seen": {
+          "from": "2024-01-01"
+        }
+      }
+    },
+    {
+      "why": "zero window",
+      "change": {
+        "window_days": 0
+      }
+    },
+    {
+      "why": "bool",
+      "change": {
+        "window_days": true
+      }
+    },
+    {
+      "why": "string",
+      "change": {
+        "window_days": "7"
+      }
+    },
+    {
+      "why": "javascript: URL",
+      "change": {
+        "attribution": {
+          "text": "x",
+          "url": "javascript:alert(1)"
+        }
+      }
+    },
+    {
+      "why": "plain http",
+      "change": {
+        "attribution": {
+          "text": "x",
+          "url": "http://example.org"
+        }
+      }
+    },
+    {
+      "why": "empty text",
+      "change": {
+        "attribution": {
+          "text": "",
+          "url": "https://example.org"
+        }
+      }
+    },
+    {
+      "why": "long text",
+      "change": {
+        "attribution": {
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "url": "https://example.org"
+        }
+      }
+    },
+    {
+      "why": "extra key",
+      "change": {
+        "attribution": {
+          "text": "x",
+          "url": "https://e.org",
+          "extra": 1
+        }
+      }
+    },
+    {
+      "why": "string",
+      "change": {
+        "attribution": "MalwareBazaar"
+      }
+    }
+  ]
+}

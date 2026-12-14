@@ -1,0 +1,144 @@
+# Daily signature database build from MalwareBazaar (abuse.ch).
+#
+#   build    downloads the export with the ABUSE_CH_AUTH_KEY repository
+#            secret (read-only token), builds signatures.bin + manifest.json
+#            and runs the publishing gate: the Python reader, the C++ loader
+#            under sanitizers, "not empty", "not below half of the previous
+#            database". Without the secret it does nothing and says so.
+#   publish  replaces the assets of the `db-latest` release, only after the
+#            gate passed AND the repository variable XQ_PUBLISH_REAL_DB is
+#            'true'. abuse.ch's Terms of Use require their consent before
+#            derived data is published (docs/adr/0006-db-publishing.md), so
+#            the variable stays unset until that consent exists in writing.
+#
+# A failed run changes nothing: the previous release assets stay, so a
+# broken, empty or truncated database is never published.
+name: Update database
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # once a day, 03:17 UTC (off the hour, when feeds are busiest)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-db
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ASan-compatible ASLR setting
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Build the C++ checker (same loader as the site)
+        run: make xqdbcheck
+
+      - name: Database builder tests
+        run: make db-test
+
+      # The key reaches only this step, as an environment variable. The
+      # builder never prints it (tools/db/tests/test_malwarebazaar.py) and
+      # GitHub also masks secrets in logs.
+      - name: Download and build
+        id: build
+        env:
+          ABUSE_CH_AUTH_KEY: ${{ secrets.ABUSE_CH_AUTH_KEY }}
+        run: |
+          set +e
+          python3 -I tools/db/build_db.py malwarebazaar \
+            --out "$RUNNER_TEMP/db" --cache "$RUNNER_TEMP/cache" --report "$RUNNER_TEMP/report.json"
+          status=$?
+          set -e
+          if [ "$status" -eq 3 ]; then
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            echo "No ABUSE_CH_AUTH_KEY secret: nothing was built. The site keeps its current database." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "Build failed (exit $status): nothing published, the previous database stays." >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Previously published manifest (for the size gate)
+        if: steps.build.outputs.built == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          gh release download db-latest --repo "$GITHUB_REPOSITORY" --pattern manifest.json \
+            --dir "$RUNNER_TEMP/previous" || echo "No published database yet."
+
+      - name: Publishing gate
+        if: steps.build.outputs.built == 'true'
+        run: |
+          python3 -I tools/db/build_db.py verify --dir "$RUNNER_TEMP/db" --require-real \
+            --previous "$RUNNER_TEMP/previous/manifest.json" --xqdbcheck core/build/xqdbcheck
+
+      - name: Summary
+        if: steps.build.outputs.built == 'true'
+        run: |
+          python3 -I - "$RUNNER_TEMP/report.json" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          m = r["manifest"]
+          print(f"### Database {m['generated_at']}")
+          print(f"- {m['entries']} entries, {m['families']} families, {r['bytes']} bytes ({r['gzip_bytes']} gzip)")
+          if m["first_seen"]:
+              print(f"- first seen {m['first_seen']['from']} .. {m['first_seen']['to']}")
+          if m["window_days"]:
+              print(f"- time window: last {m['window_days']} days ({r['dropped_by_window']} older entries left out)")
+          print(f"- parse: {r['parse']}")
+          EOF
+
+      # Uploading an artifact already makes the data downloadable, so it is
+      # behind the same consent switch as the release.
+      - name: Keep the database for the publish job
+        if: steps.build.outputs.built == 'true' && vars.XQ_PUBLISH_REAL_DB == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: signature-db
+          path: ${{ runner.temp }}/db
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Publish (db-latest release)
+    needs: build
+    if: needs.build.outputs.built == 'true' && vars.XQ_PUBLISH_REAL_DB == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: signature-db
+          path: db
+
+      # The database first, the manifest last: a reader that sees the new
+      # manifest also finds the new database. The deploy job checks the
+      # pair again before it puts them on the site.
+      - name: Replace the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view db-latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create db-latest --repo "$GITHUB_REPOSITORY" --title "Signature database (latest)" \
+              --notes "Built daily by the Update database workflow. Malware hash data: MalwareBazaar by abuse.ch (https://bazaar.abuse.ch/)." \
+              --latest=false
+          fi
+          gh release upload db-latest db/signatures.bin --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload db-latest db/manifest.json --repo "$GITHUB_REPOSITORY" --clobber

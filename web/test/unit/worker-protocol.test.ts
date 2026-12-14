@@ -8,6 +8,7 @@ import {
   MAX_CHUNK_SIZE,
   MAX_HASH_STRING,
   MAX_LOOKUP_HASHES,
+  MAX_URL_LENGTH,
   MIN_CHUNK_SIZE,
   parseRequest,
   type WorkerResponse,
@@ -15,7 +16,9 @@ import {
 import { ScanClient, ScanClientError, type WorkerLike } from '../../src/scan/scan-client';
 import type { FileResult } from '../../src/scan/scan-engine';
 import { createHandler } from '../../src/workers/handler';
+import golden from '../../../testdata/db-v1-golden.json';
 import { bytesToHex, fillPattern, webCryptoSha256, webCryptoSha256Hex, writeDb } from '../support/db-writer';
+import { fakeFetch, goldenManifest, MANIFEST_URL, ORIGIN, servedGolden, type FakeFetch } from '../support/published-db';
 
 const encoder = new TextEncoder();
 const KNOWN = encoder.encode('xesh-qalqon synthetic sample 2');
@@ -38,7 +41,9 @@ class InProcessWorker implements WorkerLike {
   readonly #handle: (data: unknown) => void;
   terminated = false;
 
-  constructor(options: { chunkSize?: number; yieldIntervalMs?: number; failStart?: boolean } = {}) {
+  constructor(
+    options: { chunkSize?: number; yieldIntervalMs?: number; failStart?: boolean; fetch?: FakeFetch } = {},
+  ) {
     const deliver = (message: WorkerResponse): void => {
       setTimeout(() => {
         if (!this.terminated) {
@@ -50,6 +55,8 @@ class InProcessWorker implements WorkerLike {
     };
     this.#handle = createHandler(engine, deliver, {
       progressIntervalMs: 0,
+      origin: ORIGIN,
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       ...(options.chunkSize === undefined ? {} : { chunkSize: options.chunkSize }),
       ...(options.yieldIntervalMs === undefined ? {} : { yieldIntervalMs: options.yieldIntervalMs }),
     });
@@ -108,6 +115,12 @@ describe('request validation', () => {
     expect(parseRequest({ type: 'load-db', requestId: 2, bytes: new ArrayBuffer(4) })).toMatchObject({
       presizeTable: true,
     });
+    expect(parseRequest({ type: 'load-db-url', requestId: 3, manifestUrl: MANIFEST_URL })).toEqual({
+      type: 'load-db-url',
+      requestId: 3,
+      manifestUrl: MANIFEST_URL,
+      presizeTable: true,
+    });
     expect(parseRequest({ type: 'scan', jobId: 1, files: [], chunkSize: MIN_CHUNK_SIZE })).toMatchObject({
       chunkSize: MIN_CHUNK_SIZE,
     });
@@ -134,6 +147,8 @@ describe('request validation', () => {
     ['chunk size too large', { type: 'scan', jobId: 1, files: [], chunkSize: MAX_CHUNK_SIZE + 1 }],
     ['chunk size not an integer', { type: 'scan', jobId: 1, files: [], chunkSize: MIN_CHUNK_SIZE + 0.5 }],
     ['chunk size as text', { type: 'scan', jobId: 1, files: [], chunkSize: '4194304' }],
+    ['manifest URL not a string', { type: 'load-db-url', requestId: 1, manifestUrl: new URL(MANIFEST_URL) }],
+    ['manifest URL too long', { type: 'load-db-url', requestId: 1, manifestUrl: `${MANIFEST_URL}?${'a'.repeat(MAX_URL_LENGTH)}` }],
   ])('rejects %s', (_name, message) => {
     expect(parseRequest(message)).toBeNull();
   });
@@ -165,6 +180,37 @@ describe('ScanClient with the worker handler', () => {
     expect(worker.sent.find((s) => (s.message as { type: string }).type === 'load-db')?.transfer).toEqual([bytes]);
 
     expect((await client.status()).info?.entryCount).toBe(1);
+  });
+
+  it('loads a published database from its manifest URL', async () => {
+    const fetch = fakeFetch(await servedGolden());
+    const { client } = newClient(new InProcessWorker({ fetch }));
+    const loaded = await client.loadDatabaseFromUrl(new URL(MANIFEST_URL));
+    expect(loaded.info).toMatchObject({ entryCount: 12, source: 'Golden v1', integrity: golden.expected.integrity });
+    expect(loaded.manifest).toMatchObject({ file: 'golden-v1.bin', windowDays: 365, generatedAt: '2026-12-14T00:00:00Z' });
+    const first = golden.entries[2];
+    expect(first?.family).toBe('Троян.Тест');
+    expect(await client.lookup([first?.digest ?? ''])).toEqual([
+      { valid: true, found: true, family: 'Троян.Тест', firstSeen: '2024-01-01' },
+    ]);
+  });
+
+  it('a published database that fails a check leaves the loaded one in place', async () => {
+    const fetch = fakeFetch(await servedGolden({ ...goldenManifest(), entries: 13 }));
+    const { client } = newClient(new InProcessWorker({ fetch }));
+    await client.loadDatabase(dbFile.slice().buffer);
+    await expect(client.loadDatabaseFromUrl(MANIFEST_URL)).rejects.toMatchObject({ code: 'database_mismatch' });
+    expect((await client.status()).info).toMatchObject({ entryCount: 1 });
+    expect(await client.lookup([knownHex])).toMatchObject([{ found: true, family: 'Synthetic.TestOnly' }]);
+  });
+
+  it('only fetches from its own origin', async () => {
+    const fetch = fakeFetch(await servedGolden());
+    const { client } = newClient(new InProcessWorker({ fetch }));
+    for (const url of ['https://evil.example/db/manifest.json', 'not a url']) {
+      await expect(client.loadDatabaseFromUrl(url)).rejects.toMatchObject({ code: 'bad_url' });
+    }
+    expect(fetch.calls).toEqual([]);
   });
 
   it('rejects a broken database with the loader\'s code', async () => {

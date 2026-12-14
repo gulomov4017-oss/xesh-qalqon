@@ -1,0 +1,84 @@
+{
+  "description": "Format v1 golden file. Writers in Python (tools/db) and TypeScript (web/test/support) must produce exactly these bytes from this input; the C++ loader must accept them. Entries are deliberately unsorted. null = unknown.",
+  "source": "Golden v1",
+  "generated_at": 1797206400,
+  "sample": true,
+  "entries": [
+    {
+      "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "family": "Zeta",
+      "first_seen_day": 65534
+    },
+    {
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "family": "Alpha",
+      "first_seen_day": 0
+    },
+    {
+      "digest": "a65e708bf319065a6e3e2635aae02596bc6cce2467fe91e66b168a07a661c66d",
+      "family": "Троян.Тест",
+      "first_seen_day": 19723
+    },
+    {
+      "digest": "0c5442af192dd6d3145e17f505473422cbf0c28755e06cec9d60456f283099ac",
+      "family": "木马样本",
+      "first_seen_day": null
+    },
+    {
+      "digest": "17bd63ffea3e832838a9cbac2898768434167bc7d509831bf86a4903e9cf25a5",
+      "family": "🦠 Germ",
+      "first_seen_day": 20000
+    },
+    {
+      "digest": "f4bb65ce671243325be1725a6e9a6884ffe13d9fb06acea1cd7cf9adaff23ca9",
+      "family": null,
+      "first_seen_day": 20001
+    },
+    {
+      "digest": "6a6511456fedb4f2e959b6e339d0f55fa28a7b5ea0718978a7ae63c938e04b3d",
+      "family": null,
+      "first_seen_day": null
+    },
+    {
+      "digest": "6055a3b48f3a88eabd446babf4dcc7803dd677fdeb6e4fb6556d4de0e983163c",
+      "family": "Alpha",
+      "first_seen_day": 1
+    },
+    {
+      "digest": "22772ae67f0fd9f0978de7d3f8d81639bdb737ae2eeb822a9936c177062cf4fd",
+      "family": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "first_seen_day": 2
+    },
+    {
+      "digest": "767f05e2e50b0b34c3ebde3390046869ff7d337077ee4bbfe01b904452b7c60c",
+      "family": "éééééééééééééééééééééééééééééééé",
+      "first_seen_day": 3
+    },
+    {
+      "digest": "102169a19cf1d70ebee6bfcf1a811bedd3fd8f1c84e78f8533a15a5f48fb0b60",
+      "family": "<img src=x onerror=alert(1)>",
+      "first_seen_day": 4
+    },
+    {
+      "digest": "0000000000000000000000000000000000000000000000000000000000000001",
+      "family": "alpha",
+      "first_seen_day": 5
+    }
+  ],
+  "expected": {
+    "bytes": 778,
+    "sha256": "734b8b1327235b1063175986af26fa11c0be46a12e92c0dec990428e417fc5b7",
+    "integrity": "7298909ffcdb64038a5a12ce50cdf968cb9ed9c3a86bd6ff40ef93ec32b93506",
+    "families": [
+      "<img src=x onerror=alert(1)>",
+      "Alpha",
+      "Zeta",
+      "alpha",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "éééééééééééééééééééééééééééééééé",
+      "Троян.Тест",
+      "木马样本",
+      "🦠 Germ"
+    ]
+  }
+}
