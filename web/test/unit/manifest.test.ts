@@ -20,6 +20,7 @@ describe('parseManifest (cases shared with tools/db, testdata/manifest-v1-cases.
       generatedAt: '2026-12-14T00:00:00Z',
       firstSeen: { from: '1970-01-01', to: '2149-06-05' },
       windowDays: 365,
+      snapshotUntil: '2024-12-14',
       attribution: { text: 'Test attribution <b>not markup</b>', url: 'https://example.org/data' },
     });
   });
@@ -38,11 +39,11 @@ describe('parseManifest (cases shared with tools/db, testdata/manifest-v1-cases.
   it('accepts null or missing optional fields and ignores unknown ones', () => {
     const minimal = Object.fromEntries(
       Object.entries({ ...goldenManifest(), first_seen: null, attribution: null, unknown_field: '<script>' }).filter(
-        ([key]) => key !== 'window_days',
+        ([key]) => key !== 'window_days' && key !== 'snapshot_until',
       ),
     );
     const parsed = parseManifest(minimal);
-    expect(parsed).toMatchObject({ firstSeen: null, windowDays: null, attribution: null });
+    expect(parsed).toMatchObject({ firstSeen: null, windowDays: null, snapshotUntil: null, attribution: null });
     expect(parsed).not.toHaveProperty('unknown_field');
   });
 });

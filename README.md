@@ -90,6 +90,12 @@ read -rs ABUSE_CH_AUTH_KEY && export ABUSE_CH_AUTH_KEY   # never in a file or th
 python3 -I tools/db/build_db.py malwarebazaar --out ~/xq-db
 ```
 
+Meanwhile the public database will be built from
+[EMBER2024](https://github.com/FutureComputing4AI/EMBER2024) (Apache License
+2.0): malicious files first seen up to 2024-12-14, a **static snapshot** that
+does not include newer malware. Its licence and NOTICE are published next to
+the database ([ADR 0007](docs/adr/0007-ember2024-public-source.md)).
+
 Details, sources considered, and the publishing gate:
 [docs/db-pipeline.md](docs/db-pipeline.md).
 

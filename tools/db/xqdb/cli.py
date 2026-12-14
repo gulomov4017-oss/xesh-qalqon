@@ -48,7 +48,8 @@ def _generated_at(explicit: int | None) -> int:
 
 def build_outputs(entries: Sequence[Entry], *, source: str, sample_flag: bool, generated_at: int,
                   out_dir: Path, budget_bytes: int, window_days: int | None,
-                  attribution: tuple[str, str] | None) -> dict[str, Any]:
+                  attribution: tuple[str, str] | None, snapshot_until: int | None = None,
+                  extra_files: dict[str, bytes] | None = None) -> dict[str, Any]:
     """Budget, write, read back, write files. Returns the build report."""
     timings: dict[str, float] = {}
     t0 = time.perf_counter()
@@ -70,8 +71,8 @@ def build_outputs(entries: Sequence[Entry], *, source: str, sample_flag: bool, g
     timings["gzip_s"] = time.perf_counter() - t0
 
     doc = manifest.build_manifest(data, info, round_trip, window_days=chosen.window_days,
-                                  attribution=attribution)
-    manifest.write_outputs(out_dir, data, doc)
+                                  attribution=attribution, snapshot_until=snapshot_until)
+    manifest.write_outputs(out_dir, data, doc, extra_files)
     return {
         "out": str(out_dir),
         "manifest": doc,
@@ -92,6 +93,8 @@ def _print_summary(report: dict[str, Any], out: Callable[[str], None]) -> None:
         + (" [SAMPLE]" if m["sample"] else ""))
     if m["first_seen"]:
         out(f"first seen {m['first_seen']['from']} .. {m['first_seen']['to']}")
+    if m.get("snapshot_until"):
+        out(f"static snapshot: data up to {m['snapshot_until']}")
     if m["window_days"] is not None:
         out(f"time window: last {m['window_days']} days "
             f"({report['dropped_by_window']} of {report['input_entries']} entries left out)")
@@ -151,15 +154,26 @@ def _cmd_malwarebazaar(args: argparse.Namespace) -> int:
 def _cmd_ember(args: argparse.Namespace) -> int:
     stats = ember.EmberStats()
     t0 = time.perf_counter()
-    entries = ember.read_paths([Path(p) for p in args.input], stats)
+    paths = [Path(p) for p in args.input]
+    entries = ember.read_paths(paths, stats)
     parse_s = time.perf_counter() - t0
     if not entries:
         raise ember.EmberError("no malicious entries in the input")
+    eicar_added = False
+    if args.with_eicar:
+        entries, eicar_added = sample.with_eicar(entries)
+    inputs = [(p.name, p.stat().st_size, ember.file_sha256(p)) for p in paths]
+    extra = {
+        ember.NOTICE_NAME: ember.notice_text(inputs, stats, eicar_added).encode("utf-8"),
+        ember.LICENSE_NAME: ember.LICENSE_FILE.read_bytes(),
+    }
     report = build_outputs(entries, source=ember.SOURCE, sample_flag=False,
                            generated_at=_generated_at(args.generated_at), out_dir=Path(args.out),
                            budget_bytes=args.budget_bytes, window_days=args.window_days,
-                           attribution=(ember.ATTRIBUTION_TEXT, ember.ATTRIBUTION_URL))
-    report["parse"] = stats.as_dict() | {"parse_s": round(parse_s, 3)}
+                           attribution=(ember.ATTRIBUTION_TEXT, ember.ATTRIBUTION_URL),
+                           snapshot_until=ember.SNAPSHOT_UNTIL_DAY, extra_files=extra)
+    report["parse"] = stats.as_dict() | {"parse_s": round(parse_s, 3), "eicar_added": eicar_added}
+    report["inputs"] = [{"file": n, "bytes": s, "sha256": d} for n, s, d in inputs]
     _print_summary(report, print)
     print("parse: " + ", ".join(f"{k} {v}" for k, v in report["parse"].items()))
     _write_report(args.report, report)
@@ -254,6 +268,8 @@ def parser() -> argparse.ArgumentParser:
     common(em)
     em.add_argument("--input", action="append", required=True, help=".jsonl or .zip file; repeatable")
     em.add_argument("--window-days", type=_positive_int, default=None)
+    em.add_argument("--with-eicar", action="store_true",
+                    help="also list the EICAR test file's hash (for the site's self-test)")
     em.set_defaults(run=_cmd_ember)
 
     v = sub.add_parser("verify", help="publishing gate: check manifest + file")

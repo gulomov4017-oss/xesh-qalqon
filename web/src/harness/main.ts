@@ -50,8 +50,9 @@ client.ready.then(
 function describeDatabase({ info, loadMs, manifest }: DbLoaded): string {
   const sample = info.sample ? ', SAMPLE (synthetic test data)' : '';
   const built = manifest === null ? '' : `, built ${manifest.generatedAt.slice(0, 10)}`;
+  const snapshot = manifest?.snapshotUntil ? `, static snapshot up to ${manifest.snapshotUntil}` : '';
   const credit = manifest?.attribution ? `. ${manifest.attribution.text}` : '';
-  return `${String(info.entryCount)} entries from ${info.source}${sample}${built}, loaded in ${loadMs.toFixed(1)} ms${credit}`;
+  return `${String(info.entryCount)} entries from ${info.source}${sample}${snapshot}${built}, loaded in ${loadMs.toFixed(1)} ms${credit}`;
 }
 
 function showDbError(error: unknown): void {

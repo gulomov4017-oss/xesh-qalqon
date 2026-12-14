@@ -21,6 +21,8 @@ Schema 1 (docs/db-format.md, "manifest.json"):
     generated_at    ISO 8601 UTC, seconds
     first_seen      {"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"} or null
     window_days     null, or N when only the last N days were kept
+    snapshot_until  "YYYY-MM-DD" for a fixed dataset that is not updated
+                    (EMBER2024: 2024-12-14), null for a live feed; optional
     attribution     {"text": ..., "url": "https://..."} or null
 """
 
@@ -62,7 +64,8 @@ def iso_time(unix_seconds: int) -> str:
 
 def build_manifest(data: bytes, info: DbInfo, entries: list[Entry], *, file_name: str = DEFAULT_FILE,
                    window_days: int | None = None,
-                   attribution: tuple[str, str] | None = None) -> dict[str, Any]:
+                   attribution: tuple[str, str] | None = None,
+                   snapshot_until: int | None = None) -> dict[str, Any]:
     if not FILE_NAME.fullmatch(file_name):
         raise ManifestError("file name not allowed")
     days = [e.first_seen_day for e in entries if e.first_seen_day is not None]
@@ -80,6 +83,7 @@ def build_manifest(data: bytes, info: DbInfo, entries: list[Entry], *, file_name
         "generated_at": iso_time(info.generated_at),
         "first_seen": {"from": iso_day(min(days)), "to": iso_day(max(days))} if days else None,
         "window_days": window_days,
+        "snapshot_until": None if snapshot_until is None else iso_day(snapshot_until),
         "attribution": None,
     }
     if attribution is not None:
@@ -131,6 +135,9 @@ def validate_manifest(manifest: object) -> dict[str, Any]:
     if window is not None and (not isinstance(window, int) or isinstance(window, bool)
                                or not 1 <= window <= MAX_SAFE_INTEGER):
         raise ManifestError("bad window_days")
+    snapshot = m.get("snapshot_until")
+    if snapshot is not None:
+        _parse_day(snapshot)
     attribution = m.get("attribution")
     if attribution is not None:
         if not isinstance(attribution, dict) or set(attribution) != {"text", "url"}:
@@ -176,10 +183,16 @@ def check_pair(manifest: dict[str, Any], data: bytes) -> tuple[DbInfo, list[Entr
     return info, entries
 
 
-def write_outputs(out_dir: Path, data: bytes, manifest: dict[str, Any]) -> None:
-    """Writes the .bin file, then the manifest, each atomically. A reader
-    that sees the new manifest therefore also finds the new file."""
+def write_outputs(out_dir: Path, data: bytes, manifest: dict[str, Any],
+                  extra_files: dict[str, bytes] | None = None) -> None:
+    """Writes the extra files (licence texts) and the .bin file, then the
+    manifest, each atomically. A reader that sees the new manifest therefore
+    also finds the new file."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    for name, content in (extra_files or {}).items():
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name) or name in (MANIFEST_FILE, manifest["file"]):
+            raise ManifestError(f"extra file name not allowed: {name!r}")
+        _atomic_write(out_dir / name, content)
     _atomic_write(out_dir / manifest["file"], data)
     text = json.dumps(manifest, indent=2, ensure_ascii=True) + "\n"
     _atomic_write(out_dir / MANIFEST_FILE, text.encode("ascii"))

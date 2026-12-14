@@ -12,6 +12,8 @@
 #   make wasm           build the WebAssembly engine into web/src/core/generated
 #   make db-test        database builder tests, incl. Python vs C++ loader
 #   make sample-db      build + gate the sample database into web/public/db
+#   make ember-db       build + gate the EMBER2024 database into build/db-ember2024
+#                       (EMBER_DIR=directory with the downloaded zip files)
 #   make web-check      type check, lint, unit tests, production build, size budget
 #   make web-slow       hash 4 GiB + 3 bytes through WebAssembly (about a minute)
 #   make e2e            Playwright end-to-end tests against the production build
@@ -23,7 +25,7 @@ PYTHON ?= python3
 NPM    ?= npm
 
 .PHONY: check check-native test crosscheck mutants bench secrets-check tools-test \
-        wasm web-deps web-check web-slow e2e bench-web db-test sample-db xqdbcheck clean
+        wasm web-deps web-check web-slow e2e bench-web db-test sample-db ember-db xqdbcheck clean
 
 check: check-native web-check web-slow e2e
 
@@ -64,9 +66,26 @@ db-test: xqdbcheck
 # The site ships this database (synthetic data plus the EICAR hash) until
 # real data may be published. Same gate as the real database in CI.
 sample-db: xqdbcheck
+	rm -rf web/public/db
 	$(PYTHON) -I tools/db/build_db.py sample --out web/public/db
 	$(PYTHON) -I tools/db/build_db.py verify --dir web/public/db --xqdbcheck $(XQDBCHECK) \
 		--expect-found $(EICAR_SHA256) --expect-found $(SAMPLE_TEST_1_SHA256)
+
+# EMBER2024 (Apache-2.0): malicious records of the test split (the last 12
+# weeks, 2024-09-22 .. 2024-12-14) and the challenge set, plus the EICAR
+# entry for the self-test. NOTICE.txt and the licence are written next to
+# the database. Download: docs/db-pipeline.md.
+EMBER_DIR   ?= $(HOME)/ember2024
+EMBER_FILES := Win32_test Win64_test Dot_Net_test APK_test ELF_test PDF_test challenge
+EMBER_OUT   := build/db-ember2024
+
+ember-db: xqdbcheck
+	rm -rf $(EMBER_OUT)
+	$(PYTHON) -I tools/db/build_db.py ember --with-eicar \
+		$(foreach f,$(EMBER_FILES),--input $(EMBER_DIR)/$(f).zip) \
+		--out $(EMBER_OUT) --report build/ember-report.json
+	$(PYTHON) -I tools/db/build_db.py verify --dir $(EMBER_OUT) --require-real \
+		--xqdbcheck $(XQDBCHECK) --expect-found $(EICAR_SHA256)
 
 # npm ci installs exactly what package-lock.json lists; re-run when it changes.
 web/node_modules/.package-lock.json: web/package-lock.json

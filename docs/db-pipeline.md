@@ -19,7 +19,7 @@ source ──► parse ──► dedupe ──► size budget ──► write �
 |---|---|---|
 | **Sample** (`sources/sample.py`) | ours (MIT) | What the public site ships today: the EICAR test file's SHA-256, 16 synthetic "test files" anyone can recreate, 20 000 synthetic filler digests. `SAMPLE` flag set. |
 | **MalwareBazaar** (`sources/malwarebazaar.py`) | abuse.ch Terms of Use | Default real source. Builds work today with your own key; **publishing needs abuse.ch's consent** (below). |
-| **EMBER2024** (`sources/ember.py`) | Apache License 2.0 (dataset card) | Optional, local files only. A fixed 2023-09-24 … 2024-12-14 snapshot; whether the public site should use it is the maintainer's decision. |
+| **EMBER2024** (`sources/ember.py`) | Apache License 2.0 (dataset card) | **Public source** (decided 2026-12-14, [ADR 0007](adr/0007-ember2024-public-source.md)): malicious records of the test split and the challenge set, a static snapshot up to 2024-12-14. |
 
 ### abuse.ch Terms of Use (read 2026-12-14)
 
@@ -63,6 +63,47 @@ What the pipeline does about each:
 | VirusShare | MD5 lists only (the format is SHA-256). |
 | Team Cymru MHR | Lookup service; bulk enumeration not allowed. |
 | EMBER2024 | Apache-2.0 metadata incl. `sha256`, `label`, `family` (ClarAVy), `first_submission_date`. Usable with attribution; static, ends 2024-12-14. |
+
+## EMBER2024 (public source)
+
+What the dataset contains, measured on 2026-12-14 (the zip directories were
+read with HTTP Range requests; ELF and PDF test files downloaded in full):
+
+- One zip per file type and split, one JSONL file per week inside.
+  Train: 52 weeks (2023-09-24 … 2024-09-21), 20.09 GB of zip files (89 GB
+  JSON). Test: 12 weeks (2024-09-22 … 2024-12-14), 4.21 GB (18.3 GB JSON).
+  Challenge: 6 315 malicious files that evaded antivirus at first, 32 MB.
+- **Every record appears twice** in the JSONL. Counted by unique SHA-256 the
+  numbers match the dataset card exactly; the builder merges the copies.
+- ELF and PDF: exactly 50 % malicious every week. Win32: 43.7 % in a
+  3 506-line sample from the start of one weekly file (not a random sample).
+  The test split therefore holds about 266 000–303 000 malicious files.
+- 15 MB holds about 415 000 entries, so the whole test split plus the
+  challenge set fits without a time window. Adding the train split (another
+  20 GB) would only add the newest 4–7 train weeks.
+
+Files used (option A, `make ember-db EMBER_DIR=…`):
+
+```bash
+mkdir -p ~/ember2024 && cd ~/ember2024
+for f in Win32_test Win64_test Dot_Net_test APK_test ELF_test PDF_test challenge; do
+  curl -fL -C - -O "https://huggingface.co/datasets/joyce8/EMBER2024/resolve/main/$f.zip"
+done
+```
+
+The zips are read directly (no unpacking). Next to the database the builder
+writes:
+
+- `LICENSE-EMBER2024.txt`: the upstream Apache License 2.0 text, verbatim
+  (§4(a)); kept in the repository as `licenses/EMBER2024-LICENSE.txt`.
+- `NOTICE.txt`: attribution and citation, "static snapshot up to
+  2024-12-14", the changes made (§4(b)), and every input file with its
+  size and SHA-256, so the build can be reproduced and checked. Upstream has
+  no NOTICE file of its own.
+- `manifest.json` with `snapshot_until: "2024-12-14"` and the attribution.
+
+The EICAR test entry is added (`--with-eicar`) so the site's self-test works
+with this database; NOTICE says so.
 
 ## The Auth-Key
 

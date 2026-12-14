@@ -56,10 +56,24 @@ def _filler_digest(i: int) -> bytes:
     return hashlib.sha256(b"XeshQalqon sample filler\x00" + i.to_bytes(8, "little")).digest()
 
 
+def eicar_entry() -> Entry:
+    return Entry(bytes.fromhex(EICAR_SHA256), EICAR_FAMILY, EICAR_FIRST_SEEN_DAY)
+
+
+def with_eicar(entries: list[Entry]) -> tuple[list[Entry], bool]:
+    """`entries` plus the EICAR test entry, so the site's self-test works
+    with a real database too. Returns (entries, added); nothing is added if
+    the source already lists the EICAR hash."""
+    digest = bytes.fromhex(EICAR_SHA256)
+    if any(e.digest == digest for e in entries):
+        return entries, False
+    return [*entries, eicar_entry()], True
+
+
 def sample_entries(filler_count: int = DEFAULT_FILLER_COUNT) -> list[Entry]:
     if filler_count < 0:
         raise ValueError("filler_count must be >= 0")
-    entries = [Entry(bytes.fromhex(EICAR_SHA256), EICAR_FAMILY, EICAR_FIRST_SEEN_DAY)]
+    entries = [eicar_entry()]
     for k in range(1, TEST_FILE_COUNT + 1):
         digest = hashlib.sha256(synthetic_test_file(k)).digest()
         entries.append(Entry(digest, TEST_FAMILY, _DAY0 + k))

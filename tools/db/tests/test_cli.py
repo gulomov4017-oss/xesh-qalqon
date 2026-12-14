@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -181,6 +182,40 @@ class CliTest(unittest.TestCase):
         doc = json.loads((self.tmp / "db" / "manifest.json").read_text())
         self.assertEqual((doc["source"], doc["entries"], doc["generated_at"]), ("EMBER2024", 50, "2026-12-14T00:00:00Z"))
         self.assertIn("Apache", doc["attribution"]["text"])
+
+    def test_ember_public_build_has_licence_notice_and_snapshot(self) -> None:
+        from xqdb.sources import ember, sample
+        path = self.tmp / "week_test.jsonl"
+        path.write_text("".join(json.dumps({"sha256": f"{i:064x}", "label": 1, "family": "fam",
+                                            "first_submission_date": 1730000000 + i}) + "\n" for i in range(20)))
+        out = self.tmp / "db"
+        code, stdout, stderr = run("ember", "--input", str(path), "--out", str(out), "--with-eicar")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("static snapshot: data up to 2024-12-14", stdout)
+        doc, data = manifest.read_outputs(out)
+        self.assertEqual((doc["entries"], doc["snapshot_until"], doc["sample"]), (21, "2024-12-14", False))
+        _, entries = manifest.check_pair(doc, data)
+        self.assertIn(bytes.fromhex(sample.EICAR_SHA256), {e.digest for e in entries})
+        self.assertEqual((out / "LICENSE-EMBER2024.txt").read_bytes(), ember.LICENSE_FILE.read_bytes())
+        notice = (out / "NOTICE.txt").read_text()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertIn(f"week_test.jsonl  {path.stat().st_size} bytes  sha256 {digest}", notice)
+        self.assertIn("Apache License, Version 2.0", notice)
+        self.assertIn("EICAR", notice)
+        self.assertIn("up to 2024-12-14", notice)
+
+        code, _, _ = run("ember", "--input", str(path), "--out", str(self.tmp / "db2"))
+        self.assertEqual(code, 0)
+        self.assertNotIn("EICAR", (self.tmp / "db2" / "NOTICE.txt").read_text())
+        self.assertEqual(json.loads((self.tmp / "db2" / "manifest.json").read_text())["entries"], 20)
+
+    def test_licence_file_is_the_apache_text(self) -> None:
+        from xqdb.sources import ember
+        text = ember.LICENSE_FILE.read_text(encoding="utf-8")
+        self.assertIn("Apache License", text)
+        self.assertIn("Version 2.0, January 2004", text)
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),
+                         "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")
 
     def test_source_date_epoch(self) -> None:
         path = self.tmp / "w.jsonl"

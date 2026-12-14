@@ -18,6 +18,8 @@ decision (docs/db-pipeline.md, "Sources").
 
 from __future__ import annotations
 
+import datetime as _dt
+import hashlib
 import json
 import re
 import zipfile
@@ -31,6 +33,17 @@ from ..names import clean_name
 SOURCE = "EMBER2024"
 ATTRIBUTION_TEXT = "Malware hash data: EMBER2024 dataset (Joyce et al., 2025), Apache License 2.0"
 ATTRIBUTION_URL = "https://github.com/FutureComputing4AI/EMBER2024"
+
+# The dataset is a fixed snapshot: files first seen on VirusTotal up to this
+# day. The site says so (manifest `snapshot_until`).
+SNAPSHOT_UNTIL = "2024-12-14"
+SNAPSHOT_UNTIL_DAY = (_dt.date.fromisoformat(SNAPSHOT_UNTIL) - _dt.date(1970, 1, 1)).days
+
+# Apache License 2.0 §4(a): recipients get a copy of the licence. Copied
+# verbatim from https://github.com/FutureComputing4AI/EMBER2024 (LICENSE).
+LICENSE_FILE = Path(__file__).resolve().parents[4] / "licenses" / "EMBER2024-LICENSE.txt"
+NOTICE_NAME = "NOTICE.txt"
+LICENSE_NAME = "LICENSE-EMBER2024.txt"
 
 MAX_LINE_BYTES = 16 << 20  # EMBER lines carry feature vectors: large but bounded
 _HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -135,3 +148,53 @@ def read_paths(paths: Iterable[Path], stats: EmberStats | None = None) -> list[E
     st.entries = len(entries)
     st.families = {e.family for e in entries if e.family is not None}
     return entries
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as raw:
+        for chunk in iter(lambda: raw.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def notice_text(inputs: list[tuple[str, int, str]], stats: EmberStats, eicar_added: bool) -> str:
+    """NOTICE.txt published next to a database built from EMBER2024.
+
+    Apache License 2.0 §4(b)/(c): say what was changed and keep the
+    attribution. `inputs` = (file name, size, SHA-256) of every file read,
+    so anyone can check which part of the dataset was used."""
+    lines = [
+        "XeshQalqon signature database (signatures.bin)",
+        "",
+        "This database contains data derived from EMBER2024, licensed under the",
+        f"Apache License, Version 2.0 (copy: {LICENSE_NAME}).",
+        "  https://github.com/FutureComputing4AI/EMBER2024",
+        "  https://huggingface.co/datasets/joyce8/EMBER2024",
+        "",
+        "  Robert J. Joyce, Gideon Miller, Phil Roth, Richard Zak, Elliott",
+        "  Zaresky-Williams, Hyrum Anderson, Edward Raff, James Holt.",
+        "  EMBER2024 - A Benchmark Dataset for Holistic Evaluation of Malware",
+        "  Classifiers. Proceedings of the 31st ACM SIGKDD Conference on Knowledge",
+        "  Discovery and Data Mining, 2025.",
+        "",
+        f"Static snapshot: files first seen on VirusTotal up to {SNAPSHOT_UNTIL}.",
+        "Newer malware is not in this database.",
+        "",
+        "Changes made to the data:",
+        "  - only records labelled malicious (label = 1) were used;",
+        "  - of each record only the SHA-256, the family name and the day of the",
+        "    first VirusTotal submission were kept;",
+        "  - records were deduplicated and re-encoded in the XeshQalqon format;",
+        "  - family names that are empty or could spoof text on screen were",
+        "    replaced by \"unknown\"" + (";" if eicar_added else "."),
+    ]
+    if eicar_added:
+        lines += [
+            "  - one entry that is not from EMBER2024 was added: the SHA-256 of the",
+            "    EICAR antivirus test file (family \"EICAR-Test-File\"), for the",
+            "    site's self-test.",
+        ]
+    lines += ["", f"Files read ({stats.entries} malicious files, {len(stats.families)} families):"]
+    lines += [f"  {name}  {size} bytes  sha256 {digest}" for name, size, digest in inputs]
+    return "\n".join(lines) + "\n"

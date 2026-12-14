@@ -35,6 +35,8 @@ export interface DbManifest {
   readonly generatedAt: string;
   readonly firstSeen: { readonly from: string; readonly to: string } | null;
   readonly windowDays: number | null;
+  /** Last day of a fixed dataset that is no longer updated (YYYY-MM-DD), or null for a live feed. */
+  readonly snapshotUntil: string | null;
   readonly attribution: { readonly text: string; readonly url: string } | null;
 }
 
@@ -120,6 +122,15 @@ export function parseManifest(data: unknown): DbManifest {
   const rawWindow = data['window_days'];
   const windowDays = rawWindow === null || rawWindow === undefined ? null : count(rawWindow, 'window_days', 1);
 
+  let snapshotUntil: string | null = null;
+  const rawSnapshot = data['snapshot_until'];
+  if (rawSnapshot !== null && rawSnapshot !== undefined) {
+    snapshotUntil = text(rawSnapshot, 'snapshot_until', ISO_DAY);
+    if (!isRealDay(snapshotUntil)) {
+      throw new ManifestError('bad snapshot_until');
+    }
+  }
+
   let attribution: DbManifest['attribution'] = null;
   const rawAttribution = data['attribution'];
   if (rawAttribution !== null && rawAttribution !== undefined) {
@@ -151,6 +162,7 @@ export function parseManifest(data: unknown): DbManifest {
     generatedAt,
     firstSeen,
     windowDays,
+    snapshotUntil,
     attribution,
   };
 }

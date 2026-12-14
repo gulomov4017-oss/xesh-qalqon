@@ -17,6 +17,7 @@
       "to": "2149-06-05"
     },
     "window_days": 365,
+    "snapshot_until": "2024-12-14",
     "attribution": {
       "text": "Test attribution <b>not markup</b>",
       "url": "https://example.org/data"
@@ -300,6 +301,24 @@
       "why": "string",
       "change": {
         "attribution": "MalwareBazaar"
+      }
+    },
+    {
+      "why": "impossible snapshot date",
+      "change": {
+        "snapshot_until": "2024-12-32"
+      }
+    },
+    {
+      "why": "snapshot date as a number",
+      "change": {
+        "snapshot_until": 20241214
+      }
+    },
+    {
+      "why": "snapshot date with markup",
+      "change": {
+        "snapshot_until": "<b>2024</b>"
       }
     }
   ]

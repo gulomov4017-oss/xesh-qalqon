@@ -4,7 +4,7 @@ import hashlib
 import re
 import unittest
 
-from xqdb.dbformat import read_db, write_db
+from xqdb.dbformat import Entry, read_db, write_db
 from xqdb.sources import sample
 
 from .support import REPO
@@ -61,6 +61,15 @@ class SampleTest(unittest.TestCase):
         _, entries = read_db(build())
         self.assertGreater(sum(e.family is None for e in entries), 0)
         self.assertGreater(sum(e.first_seen_day is None for e in entries), 0)
+
+    def test_with_eicar_adds_the_test_entry_once(self) -> None:
+        other = Entry(b"\x01" * 32, "X", 1)
+        entries, added = sample.with_eicar([other])
+        self.assertTrue(added)
+        self.assertEqual(entries, [other, sample.eicar_entry()])
+        again, added_again = sample.with_eicar(entries)
+        self.assertFalse(added_again)
+        self.assertEqual(again, entries)
 
     def test_filler_count(self) -> None:
         self.assertEqual(len(sample.sample_entries(0)), 1 + sample.TEST_FILE_COUNT)

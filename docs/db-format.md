@@ -109,6 +109,7 @@ field is checked. All numbers are integers ≤ 2^53 − 1 (exact in JavaScript).
 | `generated_at` | `YYYY-MM-DDTHH:MM:SSZ` | Build time, UTC. |
 | `first_seen` | `{"from","to"}` dates or `null` | Oldest and newest first-seen day in the file. |
 | `window_days` | integer ≥ 1 or `null` | Set when only the newest N days were kept (size budget). |
+| `snapshot_until` | date or `null`, optional | Last day of a fixed dataset that is no longer updated (EMBER2024: `2024-12-14`); the site says "static snapshot". `null` or absent: a live feed. |
 | `attribution` | `{"text","url"}` or `null` | Text ≤ 200 characters, `https:` URL. Shown as plain text. |
 
 Example (the sample database):
@@ -128,6 +129,7 @@ Example (the sample database):
   "generated_at": "2026-12-14T00:00:00Z",
   "first_seen": { "from": "2024-01-01", "to": "2026-10-02" },
   "window_days": null,
+  "snapshot_until": null,
   "attribution": null
 }
 ```

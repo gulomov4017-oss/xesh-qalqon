@@ -36,6 +36,23 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(doc["attribution"], {"text": "Data: X", "url": "https://example.org/"})
         self.assertEqual(doc["integrity"], data[64:96].hex())
 
+    def test_snapshot_until(self) -> None:
+        data, doc = make()
+        self.assertIsNone(doc["snapshot_until"])
+        info, back = read_db(data)
+        doc = manifest.build_manifest(data, info, back, snapshot_until=20071)
+        self.assertEqual(doc["snapshot_until"], "2024-12-14")
+        manifest.check_pair(doc, data)
+
+    def test_extra_file_names(self) -> None:
+        data, doc = make()
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest.write_outputs(Path(tmp), data, doc, {"NOTICE.txt": b"n", "LICENSE-X.txt": b"l"})
+            self.assertEqual((Path(tmp) / "NOTICE.txt").read_bytes(), b"n")
+            for bad in ("../NOTICE.txt", "a/b.txt", "manifest.json", "signatures.bin", ".hidden", ""):
+                with self.assertRaises(manifest.ManifestError, msg=bad):
+                    manifest.write_outputs(Path(tmp), data, doc, {bad: b"x"})
+
     def test_no_dates(self) -> None:
         data = write_db([Entry(digest("a"))], source="T", generated_at=0, sample=False)
         info, back = read_db(data)
