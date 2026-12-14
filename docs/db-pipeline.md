@@ -75,9 +75,9 @@ read with HTTP Range requests; ELF and PDF test files downloaded in full):
   Challenge: 6 315 malicious files that evaded antivirus at first, 32 MB.
 - **Every record appears twice** in the JSONL. Counted by unique SHA-256 the
   numbers match the dataset card exactly; the builder merges the copies.
-- ELF and PDF: exactly 50 % malicious every week. Win32: 43.7 % in a
-  3 506-line sample from the start of one weekly file (not a random sample).
-  The test split therefore holds about 266 000–303 000 malicious files.
+- Exactly 50 % of the records are malicious, in every file type and week:
+  303 000 of the 606 000 test files. (An early 3 506-line sample from the
+  start of one Win32 file showed 43.7 %; the full build corrected it.)
 - 15 MB holds about 415 000 entries, so the whole test split plus the
   challenge set fits without a time window. Adding the train split (another
   20 GB) would only add the newest 4–7 train weeks.
@@ -104,6 +104,24 @@ writes:
 
 The EICAR test entry is added (`--with-eicar`) so the site's self-test works
 with this database; NOTICE says so.
+
+Every input whose name is a dataset file must match the size and SHA-256
+that Hugging Face publishes for it (`PUBLISHED_FILES` in
+`sources/ember.py`), checked before parsing. The first download of
+`Win32_test.zip` stopped at 980 MB of 2 593 MB; without this check it would
+have produced a smaller database without any error.
+
+Build of 2026-12-14 (`make ember-db`, 7 files, 18.5 GB of JSON):
+
+| | |
+|---|---|
+| Malicious records read | 612 315 (each twice) → 309 315 unique: 303 000 test + 6 315 challenge, no overlap |
+| Entries | 309 316 (with EICAR), 4 315 families, 51 446 (16.6 %) without a family |
+| Most common families | berbew 46 050, wacatac 19 022, mimikatz 8 867, expiro 8 550, cosmu 7 462 |
+| First seen | 2023-09-24 … 2024-12-14 (303 964 from 2024-09-22 on; older ones are challenge files) |
+| File | 11 186 326 bytes (10 625 761 gzip), no time window needed |
+| Build | 3 min 30 s (parse 203 s), 253 MB peak memory; gate passed (Python reader, C++ loader, EICAR found) |
+| In the WebAssembly engine (Node) | load 71 ms cold, 57 ms warm; lookup 62 ns hit, 42 ns miss |
 
 ## The Auth-Key
 

@@ -153,8 +153,13 @@ def _cmd_malwarebazaar(args: argparse.Namespace) -> int:
 
 def _cmd_ember(args: argparse.Namespace) -> int:
     stats = ember.EmberStats()
-    t0 = time.perf_counter()
     paths = [Path(p) for p in args.input]
+    # Check the inputs first: parsing the test split takes minutes, and a
+    # truncated download must not become a smaller database.
+    inputs = [(p.name, p.stat().st_size, ember.file_sha256(p)) for p in paths]
+    for name, size, digest in inputs:
+        ember.check_published(name, size, digest)
+    t0 = time.perf_counter()
     entries = ember.read_paths(paths, stats)
     parse_s = time.perf_counter() - t0
     if not entries:
@@ -162,7 +167,6 @@ def _cmd_ember(args: argparse.Namespace) -> int:
     eicar_added = False
     if args.with_eicar:
         entries, eicar_added = sample.with_eicar(entries)
-    inputs = [(p.name, p.stat().st_size, ember.file_sha256(p)) for p in paths]
     extra = {
         ember.NOTICE_NAME: ember.notice_text(inputs, stats, eicar_added).encode("utf-8"),
         ember.LICENSE_NAME: ember.LICENSE_FILE.read_bytes(),

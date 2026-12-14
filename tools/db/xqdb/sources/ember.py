@@ -43,6 +43,28 @@ SNAPSHOT_UNTIL_DAY = (_dt.date.fromisoformat(SNAPSHOT_UNTIL) - _dt.date(1970, 1,
 # verbatim from https://github.com/FutureComputing4AI/EMBER2024 (LICENSE).
 LICENSE_FILE = Path(__file__).resolve().parents[4] / "licenses" / "EMBER2024-LICENSE.txt"
 NOTICE_NAME = "NOTICE.txt"
+
+# Size and SHA-256 of every file of the dataset, as Hugging Face publishes
+# them (Git LFS object ids, read 2026-12-14 from
+# https://huggingface.co/api/datasets/joyce8/EMBER2024/tree/main). An input
+# with one of these names must match exactly: an interrupted download or a
+# changed file stops the build instead of silently losing entries.
+PUBLISHED_FILES: dict[str, tuple[int, str]] = {
+    "APK_test.zip": (177491965, "caadda48f332dd2dae425c7e33d04aa66f28286431c9e4cfed23409fe06385cc"),
+    "APK_train.zip": (783638534, "aa9e0b026efd65d916fa3e9f81aaadcf5519e721311d2e7959226721a56d0041"),
+    "Dot_Net_test.zip": (220481493, "b74c4181dbd77565fce16ba47c8ab0f7c7044ae6d880d859ec2c27365dea6299"),
+    "Dot_Net_train.zip": (937108923, "b9f6e90ab75293a7ceb9339700586dd033a03d19766282755ee31dfa0836e625"),
+    "ELF_test.zip": (16763975, "c86fa72164d7ac5d47ac4798d27b65978402f39f8cad0b2186b01ba55d528bfe"),
+    "ELF_train.zip": (69249829, "dd22c65c1a4b6b1c0680717814c74c1569256cf4ef6e7629c1b2b94b8e11afe3"),
+    "PDF_test.zip": (28833740, "953742edb8bbe1f729f32b546c142f8600811a16652822473222e48fc9e826dc"),
+    "PDF_train.zip": (122602464, "83a52378e9e5ea2478832443ff449ecba85050bbda111df074b633f822c8a2de"),
+    "Win32_test.zip": (2593425203, "c05f6562dee3ace4195087be918eb00181e33bc31464c671fb5ba00c9dd5dfdb"),
+    "Win32_train.zip": (12321281336, "6cf9dea847960115f65d405d38b6b09d38c87225c8288dafedf00fed2512b1d4"),
+    "Win64_test.zip": (1176459716, "52a5a05c1bfa5bb021bb8b44c2e0afcf8983dfa1c6c0a9d76db393e5c682ce10"),
+    "Win64_train.zip": (5853142901, "7b050100ce7bd87149bbfca442de3e02d4bf97d51251566caec2581eebe799fd"),
+    "challenge.zip": (32144161, "dd215997b10596e4397d2b305d54afe9678e91e3051918262f0172b36e40baf1"),
+}
+
 LICENSE_NAME = "LICENSE-EMBER2024.txt"
 
 MAX_LINE_BYTES = 16 << 20  # EMBER lines carry feature vectors: large but bounded
@@ -198,3 +220,17 @@ def notice_text(inputs: list[tuple[str, int, str]], stats: EmberStats, eicar_add
     lines += ["", f"Files read ({stats.entries} malicious files, {len(stats.families)} families):"]
     lines += [f"  {name}  {size} bytes  sha256 {digest}" for name, size, digest in inputs]
     return "\n".join(lines) + "\n"
+
+
+def check_published(name: str, size: int, digest: str) -> None:
+    """Raises EmberError if `name` is a dataset file name and the file is not
+    exactly the published one. Other names (local test files) pass."""
+    expected = PUBLISHED_FILES.get(name)
+    if expected is None:
+        return
+    want_size, want_digest = expected
+    if size != want_size:
+        raise EmberError(f"{name}: {size} bytes, the published file has {want_size} "
+                         "(incomplete download? resume it with curl -C -)")
+    if digest != want_digest:
+        raise EmberError(f"{name}: SHA-256 differs from the published file")

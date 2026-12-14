@@ -209,6 +209,31 @@ class CliTest(unittest.TestCase):
         self.assertNotIn("EICAR", (self.tmp / "db2" / "NOTICE.txt").read_text())
         self.assertEqual(json.loads((self.tmp / "db2" / "manifest.json").read_text())["entries"], 20)
 
+    def test_ember_refuses_incomplete_or_changed_dataset_files(self) -> None:
+        from xqdb.sources import ember
+        size, _ = ember.PUBLISHED_FILES["ELF_test.zip"]
+        truncated = self.tmp / "ELF_test.zip"
+        truncated.write_bytes(b"\0" * 1000)
+        code, _, stderr = run("ember", "--input", str(truncated), "--out", str(self.tmp / "db"))
+        self.assertEqual(code, 1)
+        self.assertIn(f"1000 bytes, the published file has {size}", stderr)
+        self.assertIn("incomplete download", stderr)
+        self.assertFalse((self.tmp / "db").exists())
+
+        with mock.patch.dict(ember.PUBLISHED_FILES, {"ELF_test.zip": (1000, "0" * 64)}):
+            code, _, stderr = run("ember", "--input", str(truncated), "--out", str(self.tmp / "db"))
+        self.assertEqual(code, 1)
+        self.assertIn("SHA-256 differs", stderr)
+
+    def test_published_file_list(self) -> None:
+        from xqdb.sources import ember
+        names = set(ember.PUBLISHED_FILES)
+        for kind in ("Win32", "Win64", "Dot_Net", "APK", "ELF", "PDF"):
+            self.assertTrue({f"{kind}_test.zip", f"{kind}_train.zip"} <= names, kind)
+        self.assertIn("challenge.zip", names)
+        self.assertEqual(ember.PUBLISHED_FILES["challenge.zip"],
+                         (32144161, "dd215997b10596e4397d2b305d54afe9678e91e3051918262f0172b36e40baf1"))
+
     def test_licence_file_is_the_apache_text(self) -> None:
         from xqdb.sources import ember
         text = ember.LICENSE_FILE.read_text(encoding="utf-8")
