@@ -1,0 +1,246 @@
+// Page-side client for the scan worker: turns the message protocol into
+// promises and callbacks. The page never touches the engine directly.
+
+import type { DatabaseInfo, LookupResult, TableStats } from '../core/engine';
+import type { JobSummary, RequestErrorCode, WorkerRequest, WorkerResponse } from './protocol';
+import type { FileProgress, FileResult, ReadableBlob } from './scan-engine';
+
+/** The part of Worker that the client uses (a fake can stand in for tests). */
+export interface WorkerLike {
+  postMessage(message: WorkerRequest, transfer: Transferable[]): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
+  addEventListener(type: 'error', listener: (event: Event) => void): void;
+  terminate(): void;
+}
+
+export function createScanWorker(): WorkerLike {
+  return new Worker(new URL('../workers/scan.worker.ts', import.meta.url), { type: 'module', name: 'xq-scan' });
+}
+
+export class ScanClientError extends Error {
+  readonly code: string;
+
+  constructor(code: string) {
+    super(code);
+    this.name = 'ScanClientError';
+    this.code = code;
+  }
+}
+
+export interface EngineReady {
+  readonly abiVersion: number;
+  readonly dbFormatVersion: number;
+}
+
+export interface DbLoaded {
+  readonly info: DatabaseInfo;
+  readonly stats: TableStats;
+  readonly loadMs: number;
+}
+
+export interface DbStatus {
+  readonly info: DatabaseInfo | null;
+  readonly stats: TableStats | null;
+}
+
+export interface ScanHandlers {
+  readonly onProgress?: (progress: FileProgress) => void;
+  readonly onResult?: (result: FileResult) => void;
+  /** Only for measurements (64 KiB .. 64 MiB). */
+  readonly chunkSize?: number;
+}
+
+export interface ScanJob {
+  readonly jobId: number;
+  readonly done: Promise<JobSummary>;
+  cancel(): void;
+}
+
+interface Pending {
+  resolve(message: WorkerResponse): void;
+  reject(error: ScanClientError): void;
+}
+
+interface RunningJob {
+  readonly handlers: ScanHandlers;
+  resolve(summary: JobSummary): void;
+  reject(error: ScanClientError): void;
+}
+
+function isResponse(data: unknown): data is WorkerResponse {
+  return typeof data === 'object' && data !== null && typeof (data as { type?: unknown }).type === 'string';
+}
+
+export class ScanClient {
+  readonly ready: Promise<EngineReady>;
+
+  readonly #worker: WorkerLike;
+  readonly #pending = new Map<number, Pending>();
+  readonly #jobs = new Map<number, RunningJob>();
+  #nextId = 1;
+  #failure: ScanClientError | null = null;
+  #resolveReady: (ready: EngineReady) => void = () => undefined;
+  #rejectReady: (error: ScanClientError) => void = () => undefined;
+
+  constructor(worker: WorkerLike = createScanWorker()) {
+    this.#worker = worker;
+    this.ready = new Promise<EngineReady>((resolve, reject) => {
+      this.#resolveReady = resolve;
+      this.#rejectReady = reject;
+    });
+    // A failed engine start must not become an unhandled rejection when the
+    // page has not awaited `ready` yet; callers still see it when they do.
+    this.ready.catch(() => undefined);
+    worker.addEventListener('message', (event) => {
+      this.#onMessage(event.data);
+    });
+    worker.addEventListener('error', () => {
+      this.#fail(new ScanClientError('worker_failed'));
+    });
+  }
+
+  /** Validates and loads a database file. The buffer is transferred (moved). */
+  async loadDatabase(bytes: ArrayBuffer, options: { presizeTable?: boolean } = {}): Promise<DbLoaded> {
+    const reply = await this.#request(
+      (requestId) => ({ type: 'load-db', requestId, bytes, presizeTable: options.presizeTable ?? true }),
+      [bytes],
+    );
+    if (reply.type === 'db-loaded') {
+      return { info: reply.info, stats: reply.stats, loadMs: reply.loadMs };
+    }
+    throw new ScanClientError(reply.type === 'db-error' ? reply.error : 'unexpected_reply');
+  }
+
+  async status(): Promise<DbStatus> {
+    const reply = await this.#request((requestId) => ({ type: 'db-status', requestId }));
+    if (reply.type === 'db-status') {
+      return { info: reply.info, stats: reply.stats };
+    }
+    throw new ScanClientError('unexpected_reply');
+  }
+
+  async lookup(hashes: readonly string[]): Promise<readonly LookupResult[]> {
+    const reply = await this.#request((requestId) => ({ type: 'lookup', requestId, hashes }));
+    if (reply.type === 'lookup-result') {
+      return reply.results;
+    }
+    throw new ScanClientError('unexpected_reply');
+  }
+
+  scan(files: readonly { id: number; file: ReadableBlob }[], handlers: ScanHandlers = {}): ScanJob {
+    const jobId = this.#nextId++;
+    const done = new Promise<JobSummary>((resolve, reject) => {
+      if (this.#failure !== null) {
+        reject(this.#failure);
+        return;
+      }
+      this.#jobs.set(jobId, { handlers, resolve, reject });
+    });
+    if (this.#failure === null) {
+      const request: WorkerRequest =
+        handlers.chunkSize === undefined
+          ? { type: 'scan', jobId, files }
+          : { type: 'scan', jobId, files, chunkSize: handlers.chunkSize };
+      this.#worker.postMessage(request, []);
+    }
+    return {
+      jobId,
+      done,
+      cancel: () => {
+        if (this.#jobs.has(jobId)) {
+          this.#worker.postMessage({ type: 'cancel', jobId }, []);
+        }
+      },
+    };
+  }
+
+  terminate(): void {
+    this.#worker.terminate();
+    this.#fail(new ScanClientError('terminated'));
+  }
+
+  #request(build: (requestId: number) => WorkerRequest, transfer: Transferable[] = []): Promise<WorkerResponse> {
+    if (this.#failure !== null) {
+      return Promise.reject(this.#failure);
+    }
+    const requestId = this.#nextId++;
+    return new Promise<WorkerResponse>((resolve, reject) => {
+      this.#pending.set(requestId, { resolve, reject });
+      this.#worker.postMessage(build(requestId), transfer);
+    });
+  }
+
+  #fail(error: ScanClientError): void {
+    if (this.#failure !== null) {
+      return;
+    }
+    this.#failure = error;
+    this.#rejectReady(error);
+    for (const pending of this.#pending.values()) {
+      pending.reject(error);
+    }
+    this.#pending.clear();
+    for (const job of this.#jobs.values()) {
+      job.reject(error);
+    }
+    this.#jobs.clear();
+  }
+
+  #onMessage(data: unknown): void {
+    if (!isResponse(data)) {
+      return;
+    }
+    switch (data.type) {
+      case 'ready':
+        this.#resolveReady({ abiVersion: data.abiVersion, dbFormatVersion: data.dbFormatVersion });
+        break;
+      case 'fatal':
+        this.#fail(new ScanClientError(data.code));
+        break;
+      case 'progress':
+        this.#jobs.get(data.jobId)?.handlers.onProgress?.(data.progress);
+        break;
+      case 'file-result':
+        this.#jobs.get(data.jobId)?.handlers.onResult?.(data.result);
+        break;
+      case 'job-done': {
+        const job = this.#jobs.get(data.jobId);
+        this.#jobs.delete(data.jobId);
+        job?.resolve(data.summary);
+        break;
+      }
+      case 'request-error': {
+        const error = new ScanClientError(data.code satisfies RequestErrorCode);
+        if (data.requestId !== null) {
+          this.#settle(data.requestId, null, error);
+        }
+        if (data.jobId !== null) {
+          const job = this.#jobs.get(data.jobId);
+          this.#jobs.delete(data.jobId);
+          job?.reject(error);
+        }
+        break;
+      }
+      case 'db-loaded':
+      case 'db-error':
+      case 'db-status':
+      case 'lookup-result':
+        this.#settle(data.requestId, data, null);
+        break;
+    }
+  }
+
+  #settle(requestId: number, reply: WorkerResponse | null, error: ScanClientError | null): void {
+    const pending = this.#pending.get(requestId);
+    if (pending === undefined) {
+      return;
+    }
+    this.#pending.delete(requestId);
+    if (reply !== null) {
+      pending.resolve(reply);
+    } else {
+      pending.reject(error ?? new ScanClientError('unexpected_reply'));
+    }
+  }
+}
+

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- GitHub Pages cannot send headers, so the policy is a <meta> tag.
+         frame-ancestors, report-uri and sandbox do not work in <meta>. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>XeshQalqon — engine harness</title>
+  </head>
+  <body>
+    <main>
+      <h1>XeshQalqon — engine harness</h1>
+      <p>
+        Temporary developer page for phase 2: it exercises the WebAssembly engine and the scan worker.
+        The real interface replaces it in phase 4. Files never leave this computer.
+      </p>
+
+      <p>Engine: <output id="engine-status">loading…</output></p>
+
+      <p>
+        <label>Signature database (.bin): <input type="file" id="db-input" /></label>
+        <output id="db-status">no database loaded</output>
+      </p>
+
+      <p>
+        <label>Files: <input type="file" id="file-input" multiple /></label>
+        <label>Folder: <input type="file" id="folder-input" webkitdirectory multiple /></label>
+      </p>
+
+      <p id="drop-zone" tabindex="0">Drop files or folders here.</p>
+
+      <p>
+        <button type="button" id="cancel" disabled>Cancel</button>
+        <button type="button" id="bench">Benchmark: hash 256 MiB</button>
+        <output id="job-status"></output>
+      </p>
+
+      <table>
+        <caption>Results</caption>
+        <thead>
+          <tr>
+            <th scope="col">File</th>
+            <th scope="col">Size (bytes)</th>
+            <th scope="col">Result</th>
+            <th scope="col">SHA-256</th>
+            <th scope="col">MB/s</th>
+          </tr>
+        </thead>
+        <tbody id="results"></tbody>
+      </table>
+
+      <p>CSP violations on this page: <output id="csp-violations">0</output></p>
+    </main>
+    <script type="module" src="/src/harness/main.ts"></script>
+  </body>
+</html>

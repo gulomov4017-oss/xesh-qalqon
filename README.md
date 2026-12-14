@@ -5,8 +5,9 @@ the site computes each file's SHA-256 locally and looks it up in a database of
 known-malicious hashes. Files never leave your computer: hashing and lookup run
 entirely in your browser, in our own C++ engine compiled to WebAssembly.
 
-> Status: **work in progress — phase 1 of 7 (C++ core)**. There is no website
-> yet. Full documentation, screenshots and an Uzbek README arrive in phase 7.
+> Status: **work in progress — phase 2 of 7 (WebAssembly + worker)**. There
+> is a developer test page but no real interface yet (phase 4). Full
+> documentation, screenshots and an Uzbek README arrive in phase 7.
 
 ## What exists now
 
@@ -18,17 +19,44 @@ entirely in your browser, in our own C++ engine compiled to WebAssembly.
 - `SignatureDb` — validating loader for the binary database format
   ([docs/db-format.md](docs/db-format.md)).
 
+`core/bindings/` — JavaScript bindings (Emscripten embind). The same engine
+is built to WebAssembly and runs only inside a Web Worker.
+
+`web/` — TypeScript (strict), Vite, no UI framework:
+
+- `src/core/engine.ts` — typed wrapper around the WebAssembly engine.
+- `src/scan/` — chunked file reading (4 MiB, one chunk read ahead), progress,
+  cancel, the worker message protocol and its client, folder walking for
+  drag-and-drop and `<input webkitdirectory>`.
+- `src/workers/` — the scan worker.
+- `index.html` + `src/harness/` — temporary developer page (replaced in
+  phase 4).
+
 Design decisions: [docs/adr/](docs/adr/).
 
 ## Build and test
 
-Requirements: `g++` (C++17), `make`, `python3`, coreutils.
+Requirements: `g++` (C++17), `make`, `python3`, coreutils, Node ≥ 22.12 and
+Emscripten (version in [.emsdk-version](.emsdk-version)).
 
 ```bash
-make check    # secret scan + scanner tests + C++ tests (ASan/UBSan)
-              # + SHA-256 cross-check vs. sha256sum + mutation check
-make bench    # -O3 benchmark: hashing MB/s, DB load time, lookup ns
+source ~/emsdk/emsdk_env.sh   # wherever Emscripten is installed
+
+make check-native   # secret scan + scanner tests + C++ tests (ASan/UBSan)
+                    # + SHA-256 cross-check vs. sha256sum + mutation check
+make web-check      # WebAssembly build, type check, lint, unit tests,
+                    # production build, size budget
+make web-slow       # hash 4 GiB + 3 bytes through WebAssembly
+make e2e            # Playwright tests of the production build
+make check          # all of the above
+
+make bench          # native -O3 benchmark
+make bench-web      # WebAssembly benchmark in Node
+cd web && npm run dev   # developer page on http://localhost:5173
 ```
+
+Playwright uses its own Chromium (`npx playwright install chromium`), or the
+installed Google Chrome with `XQ_PW_CHANNEL=chrome`.
 
 ## Honest limitations
 

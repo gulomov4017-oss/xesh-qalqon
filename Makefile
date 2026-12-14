@@ -1,17 +1,30 @@
 # XeshQalqon — top-level entry point. Each phase adds its targets here.
 #
-#   make check          everything CI runs: secret scan, scanner tests, C++ tests,
-#                       SHA-256 cross-check, mutation check
+# Prerequisites: g++ (C++17), Python 3, Node >= 22.12 and Emscripten
+# (version in .emsdk-version; run `source ~/emsdk/emsdk_env.sh` first).
+#
+#   make check          everything CI runs
+#   make check-native   secret scan, scanner tests, C++ tests, SHA-256
+#                       cross-check, mutation check (no Node/Emscripten needed)
 #   make test           C++ tests only (ASan + UBSan)
 #   make bench          C++ benchmark (-O3)
+#   make wasm           build the WebAssembly engine into web/src/core/generated
+#   make web-check      type check, lint, unit tests, production build, size budget
+#   make web-slow       hash 4 GiB + 3 bytes through WebAssembly (about a minute)
+#   make e2e            Playwright end-to-end tests against the production build
+#   make bench-web      WebAssembly benchmarks in Node
 #   make secrets-check  scan working tree and git history for secrets
 #   make clean
 
 PYTHON ?= python3
+NPM    ?= npm
 
-.PHONY: check test crosscheck mutants bench secrets-check tools-test clean
+.PHONY: check check-native test crosscheck mutants bench secrets-check tools-test \
+        wasm web-deps web-check web-slow e2e bench-web clean
 
-check: secrets-check tools-test test crosscheck mutants
+check: check-native web-check web-slow e2e
+
+check-native: secrets-check tools-test test crosscheck mutants
 
 test:
 	$(MAKE) -C core test
@@ -31,5 +44,27 @@ secrets-check:
 tools-test:
 	$(PYTHON) -I -m unittest discover -s tools/ci -p 'test_*.py' -v
 
+wasm:
+	$(MAKE) -C core wasm
+
+# npm ci installs exactly what package-lock.json lists; re-run when it changes.
+web/node_modules/.package-lock.json: web/package-lock.json
+	cd web && $(NPM) ci
+
+web-deps: web/node_modules/.package-lock.json
+
+web-check: wasm web-deps
+	cd web && $(NPM) run typecheck && $(NPM) run lint && $(NPM) test && $(NPM) run build && $(NPM) run size
+
+web-slow: wasm web-deps
+	cd web && $(NPM) run test:slow
+
+e2e: wasm web-deps
+	cd web && $(NPM) run e2e
+
+bench-web: wasm web-deps
+	cd web && $(NPM) run bench
+
 clean:
 	$(MAKE) -C core clean
+	rm -rf web/dist web/test-results web/playwright-report

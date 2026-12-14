@@ -5,6 +5,8 @@
 #   make mutants     plant deliberate bugs and check that the tests catch each one
 #   make bench       -O3 benchmark, no sanitizers (BENCH_ARGS=<entries> to change n)
 #   make xqsum       sha256sum-compatible tool built on xq::Sha256
+#   make wasm        WebAssembly build for the browser worker (needs Emscripten:
+#                    source ~/emsdk/emsdk_env.sh; version in ../.emsdk-version)
 #   make clean
 
 CXX      ?= g++
@@ -32,7 +34,26 @@ BENCH_ARGS ?=
 export ASAN_OPTIONS  := detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1
 export UBSAN_OPTIONS := print_stacktrace=1:halt_on_error=1
 
-.PHONY: all test crosscheck mutants bench xqsum clean
+# WebAssembly build. Same sources and warnings as the native build.
+#   -fno-exceptions       the core throws nothing on valid input; an internal
+#                         bug aborts the module instead of unwinding (smaller)
+#   -lembind              JS bindings from bindings/xq_bindings.cpp
+#   MODULARIZE/EXPORT_ES6 an ES module exporting a factory, no globals
+#   ENVIRONMENT           worker (the site) and node (the unit tests); the main
+#                         page never loads the engine
+#   ALLOW_MEMORY_GROWTH   a 43 MB database needs ~100 MB while loading
+#   FILESYSTEM=0          no virtual file system: bytes come in through views
+#   DYNAMIC_EXECUTION=0   no eval/new Function in the glue, so the site's CSP
+#                         can forbid 'unsafe-eval'
+# The .wasm stays a separate file (not SINGLE_FILE base64): see ADR 0004.
+EMXX      ?= em++
+WASM_OUT  ?= ../web/src/core/generated
+WASM_FLAGS := $(STD) $(WARNINGS) $(INCLUDES) -O3 -fno-exceptions -lembind \
+	-sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createXqCore \
+	-sENVIRONMENT=worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
+	-sDYNAMIC_EXECUTION=0
+
+.PHONY: all test crosscheck mutants bench xqsum wasm clean
 
 all: test
 
@@ -66,5 +87,11 @@ $(BUILD)/bench: bench/bench.cpp tests/support/db_writer.cpp $(CORE_SRC) $(CORE_H
 bench: $(BUILD)/bench
 	./$(BUILD)/bench $(BENCH_ARGS)
 
+$(WASM_OUT)/xq-core.mjs: $(CORE_SRC) $(CORE_HDR) bindings/xq_bindings.cpp Makefile
+	mkdir -p $(WASM_OUT)
+	$(EMXX) $(WASM_FLAGS) --emit-tsd xq-core.d.mts $(CORE_SRC) bindings/xq_bindings.cpp -o $@
+
+wasm: $(WASM_OUT)/xq-core.mjs
+
 clean:
-	rm -rf $(BUILD)
+	rm -rf $(BUILD) $(WASM_OUT)

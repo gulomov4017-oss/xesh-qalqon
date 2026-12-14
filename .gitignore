@@ -24,6 +24,8 @@ dist/
 *.a
 *.wasm
 coverage/
+# Emscripten output (make wasm): glue, .wasm and typings, rebuilt from core/
+web/src/core/generated/
 
 # Signature databases are generated (tools/db) and published outside git.
 *.bin

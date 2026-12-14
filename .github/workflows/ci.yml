@@ -1,5 +1,8 @@
-# CI: runs on every push and pull request. Later phases add WASM, web tests
-# and end-to-end tests as further jobs.
+# CI: runs on every push and pull request.
+#   secrets  secret scan of the tree and the whole git history
+#   native   C++ engine under sanitizers, cross-check, mutation check
+#   web      the same engine built to WebAssembly, the worker and the page:
+#            unit tests, >4 GiB test, production build, size budget, e2e
 name: CI
 
 on:
@@ -59,3 +62,64 @@ jobs:
 
       - name: Benchmark smoke run (small n, numbers not compared)
         run: make bench BENCH_ARGS=100000
+
+  web:
+    name: WebAssembly + web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Emscripten from its official repository, pinned to the commit of the
+      # tag named in .emsdk-version (checked below, so the two cannot drift).
+      - name: Install Emscripten
+        run: |
+          version="$(cat .emsdk-version)"
+          git clone --quiet https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" checkout --quiet 5ae2b4675db7bf3f066f9b2c74f6e45837e2c0dd
+          test "$(git -C "$RUNNER_TEMP/emsdk" describe --tags --exact-match)" = "$version"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$version"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$version"
+          echo "EMSDK_ENV=$RUNNER_TEMP/emsdk/emsdk_env.sh" >> "$GITHUB_ENV"
+
+      - name: Build the engine to WebAssembly (-Werror)
+        run: source "$EMSDK_ENV" && make wasm
+
+      - name: Install dependencies (exact versions from package-lock.json)
+        working-directory: web
+        run: npm ci
+
+      - name: Type check (strict)
+        working-directory: web
+        run: npm run typecheck
+
+      - name: Lint (includes the no-eval / no-innerHTML rules)
+        working-directory: web
+        run: npm run lint
+
+      - name: Unit tests (WebAssembly engine, worker protocol, folder walk)
+        working-directory: web
+        run: npm test
+
+      - name: More than 4 GiB through the WebAssembly hasher
+        working-directory: web
+        run: npm run test:slow
+
+      - name: Production build and size budget
+        working-directory: web
+        run: npm run build && npm run size
+
+      - name: Install Playwright's Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests (production build in Chromium)
+        working-directory: web
+        run: npm run e2e
