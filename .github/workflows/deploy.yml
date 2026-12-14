@@ -1,0 +1,94 @@
+# Deploy the site to GitHub Pages.
+#
+# The signature database is not built here. It is downloaded from the
+# `db-ember2024` release, and every file must have exactly the size and
+# SHA-256 pinned in deploy/db-release.json, a file in this repository that
+# changes only by a commit. A missing file, one changed byte or an HTTP
+# error stops the run before anything is deployed (docs/adr/0008). The
+# database then goes through the publishing gate: the Python reader, the
+# C++ loader under sanitizers, "real data", "EICAR self-test entry found".
+#
+# Started by hand for now (Actions -> Deploy -> Run workflow); deploying on
+# every push to main comes with phase 7. Needs Settings -> Pages -> Source:
+# "GitHub Actions". The end-to-end tests run in ci.yml, against the sample
+# database.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site with the pinned database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # As in ci.yml: pinned to the commit of the tag in .emsdk-version.
+      - name: Install Emscripten
+        run: |
+          version="$(cat .emsdk-version)"
+          git clone --quiet https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" checkout --quiet 5ae2b4675db7bf3f066f9b2c74f6e45837e2c0dd
+          test "$(git -C "$RUNNER_TEMP/emsdk" describe --tags --exact-match)" = "$version"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$version"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$version"
+          echo "EMSDK_ENV=$RUNNER_TEMP/emsdk/emsdk_env.sh" >> "$GITHUB_ENV"
+
+      - name: Build the engine to WebAssembly (-Werror)
+        run: source "$EMSDK_ENV" && make wasm
+
+      # xqdbcheck (the C++ half of the gate) is a sanitizer build.
+      - name: ASan-compatible ASLR setting
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      # https://github.com/<repo>/releases/download/db-ember2024/<file> for
+      # every file in deploy/db-release.json; stops on any difference.
+      - name: Download the pinned database, then the publishing gate
+        run: make release-db
+
+      - name: Install dependencies (exact versions from package-lock.json)
+        working-directory: web
+        run: npm ci
+
+      - name: Production build and size budget
+        working-directory: web
+        run: npm run build && npm run size
+
+      - name: The built site carries exactly the pinned database files
+        run: python3 -I tools/db/build_db.py check-release --dir web/dist/db --pin deploy/db-release.json
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write      # publish the site
+      id-token: write   # prove to Pages that this workflow made the artifact
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

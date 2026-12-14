@@ -14,6 +14,10 @@
 #   make sample-db      build + gate the sample database into web/public/db
 #   make ember-db       build + gate the EMBER2024 database into build/db-ember2024
 #                       (EMBER_DIR=directory with the downloaded zip files)
+#   make ember-release  pin build/db-ember2024 in deploy/db-release.json and
+#                       write its RELEASE_NOTES.md (after ember-db)
+#   make release-db     download the pinned release into web/public/db, stop
+#                       on any difference, gate it (what the deploy runs)
 #   make web-check      type check, lint, unit tests, production build, size budget
 #   make web-slow       hash 4 GiB + 3 bytes through WebAssembly (about a minute)
 #   make e2e            Playwright end-to-end tests against the production build
@@ -25,7 +29,8 @@ PYTHON ?= python3
 NPM    ?= npm
 
 .PHONY: check check-native test crosscheck mutants bench secrets-check tools-test \
-        wasm web-deps web-check web-slow e2e bench-web db-test sample-db ember-db xqdbcheck clean
+        wasm web-deps web-check web-slow e2e bench-web db-test sample-db ember-db \
+        ember-release release-db xqdbcheck clean
 
 check: check-native web-check web-slow e2e
 
@@ -85,6 +90,24 @@ ember-db: xqdbcheck
 		$(foreach f,$(EMBER_FILES),--input $(EMBER_DIR)/$(f).zip) \
 		--out $(EMBER_OUT) --report build/ember-report.json
 	$(PYTHON) -I tools/db/build_db.py verify --dir $(EMBER_OUT) --require-real \
+		--xqdbcheck $(XQDBCHECK) --expect-found $(EICAR_SHA256)
+
+# The site's database is published as the files of a GitHub release.
+# deploy/db-release.json (committed) pins the size and SHA-256 of each file:
+# the deploy downloads them and stops on any difference (docs/adr/0008).
+DB_PIN            := deploy/db-release.json
+EMBER_RELEASE_URL := https://github.com/gulomov4017-oss/xesh-qalqon/releases/download/db-ember2024/
+
+ember-release: xqdbcheck
+	$(PYTHON) -I tools/db/build_db.py verify --dir $(EMBER_OUT) --require-real \
+		--xqdbcheck $(XQDBCHECK) --expect-found $(EICAR_SHA256)
+	$(PYTHON) -I tools/db/build_db.py pin-release --dir $(EMBER_OUT) --url $(EMBER_RELEASE_URL) --pin $(DB_PIN)
+	$(PYTHON) -I tools/db/build_db.py check-release --dir $(EMBER_OUT) --pin $(DB_PIN)
+
+release-db: xqdbcheck
+	rm -rf web/public/db
+	$(PYTHON) -I tools/db/build_db.py fetch-release --pin $(DB_PIN) --out web/public/db
+	$(PYTHON) -I tools/db/build_db.py verify --dir web/public/db --require-real \
 		--xqdbcheck $(XQDBCHECK) --expect-found $(EICAR_SHA256)
 
 # npm ci installs exactly what package-lock.json lists; re-run when it changes.

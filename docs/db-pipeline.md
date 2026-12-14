@@ -3,8 +3,10 @@
 How `signatures.bin` and `manifest.json` are built, checked and published.
 Code: [`tools/db`](../tools/db) (Python 3.10+, standard library only) and
 [`core/tools/xqdbcheck.cpp`](../core/tools/xqdbcheck.cpp). File format:
-[db-format.md](db-format.md). Publishing decision:
-[ADR 0006](adr/0006-db-publishing.md).
+[db-format.md](db-format.md). Publishing decisions:
+[ADR 0006](adr/0006-db-publishing.md) (MalwareBazaar),
+[ADR 0007](adr/0007-ember2024-public-source.md) (EMBER2024),
+[ADR 0008](adr/0008-pinned-database-release.md) (release pinned by SHA-256).
 
 ```
 source ──► parse ──► dedupe ──► size budget ──► write ──► read back ──► gate ──► publish
@@ -123,6 +125,43 @@ Build of 2026-12-14 (`make ember-db`, 7 files, 18.5 GB of JSON):
 | Build | 3 min 30 s (parse 203 s), 253 MB peak memory; gate passed (Python reader, C++ loader, EICAR found) |
 | In the WebAssembly engine (Node) | load 71 ms cold, 57 ms warm; lookup 62 ns hit, 42 ns miss |
 
+## Release and deploy
+
+The database is not committed. Its files are the assets of the GitHub
+release `db-ember2024`, and the repository pins each of them by size and
+SHA-256 ([ADR 0008](adr/0008-pinned-database-release.md)).
+
+```bash
+make ember-db EMBER_DIR=~/ember2024   # build + gate -> build/db-ember2024/
+make ember-release                    # gate again, pin, write RELEASE_NOTES.md, compare
+```
+
+`make ember-release` writes `deploy/db-release.json` (commit it) and
+`build/db-ember2024/RELEASE_NOTES.md` (the release description, not an
+asset). The release gets exactly the four pinned files, in this order:
+`signatures.bin`, `LICENSE-EMBER2024.txt`, `NOTICE.txt`, `manifest.json`.
+
+The deploy (`.github/workflows/deploy.yml`, started by hand until phase 7)
+runs `make release-db`, then builds the site:
+
+1. `build_db.py fetch-release` downloads
+   `https://github.com/gulomov4017-oss/xesh-qalqon/releases/download/db-ember2024/<file>`
+   for every pinned file. GitHub redirects to its file storage; only
+   `https://` redirects are followed, and no more than the pinned size plus
+   one byte is read. HTTP 404, a different size or a different SHA-256
+   stops the run. The files go to a temporary directory first, and
+   `web/public/db` appears only when all of them match.
+2. `build_db.py verify --require-real --xqdbcheck … --expect-found <EICAR>`:
+   the publishing gate again (Python reader, C++ loader).
+3. After `npm run build`, `build_db.py check-release --dir web/dist/db`
+   compares the built site's copy with the pin.
+
+Rehearsed on 2026-12-14, before the release existed: the real URL answered
+404 and the fetch stopped with exit 1, writing nothing. The same four files
+served locally passed all three steps. One changed byte in `NOTICE.txt` was
+refused. The download code followed GitHub's real redirect for a public
+release asset and read the same bytes as `curl`.
+
 ## The Auth-Key
 
 - Read from the `ABUSE_CH_AUTH_KEY` environment variable only; nothing else
@@ -224,8 +263,10 @@ loaded database in place and shows the reason (`manifest_invalid`,
 
 ## CI
 
-- `ci.yml`: `make db-test` (82 tests) in the native job; `make sample-db`
+- `ci.yml`: `make db-test` (110 tests) in the native job; `make sample-db`
   (build + gate) before the web build and e2e tests.
+- `deploy.yml`: by hand for now. Pinned release → gate → site build →
+  GitHub Pages ([Release and deploy](#release-and-deploy)).
 - `update-db.yml`: daily at 03:17 UTC and on demand. Without the secret it
   reports "nothing built" and succeeds. With it: download, build, gate,
   summary. Upload and release only when `XQ_PUBLISH_REAL_DB == 'true'`; the

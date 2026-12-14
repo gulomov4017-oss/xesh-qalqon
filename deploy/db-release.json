@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "release": "db-ember2024",
+  "base_url": "https://github.com/gulomov4017-oss/xesh-qalqon/releases/download/db-ember2024/",
+  "files": [
+    {
+      "name": "signatures.bin",
+      "bytes": 11186326,
+      "sha256": "83f3a1fbded24b09ad67c8fdb0a33926b7f12a60a7c067b5345d5071e66a31d0"
+    },
+    {
+      "name": "LICENSE-EMBER2024.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "name": "NOTICE.txt",
+      "bytes": 2012,
+      "sha256": "61599bd3081e5019388f6d1a15779691c140b35935d704b86f47a7feef92f492"
+    },
+    {
+      "name": "manifest.json",
+      "bytes": 687,
+      "sha256": "f7684795497710b48693fe7e94e9257ba1f10222f1ab8a6891e157ba54bce459"
+    }
+  ]
+}

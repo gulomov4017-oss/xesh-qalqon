@@ -38,8 +38,11 @@ is built to WebAssembly and runs only inside a Web Worker.
 
 `tools/db/` — the database builder (Python, standard library only): sample
 data, MalwareBazaar export, EMBER2024 files → `signatures.bin` +
-`manifest.json`, size budget, publishing gate. See
+`manifest.json`, size budget, publishing gate, and the release pin. See
 [docs/db-pipeline.md](docs/db-pipeline.md).
+
+`deploy/db-release.json` — size and SHA-256 of every database file the
+deploy downloads from the `db-ember2024` release.
 
 Design decisions: [docs/adr/](docs/adr/).
 
@@ -55,6 +58,7 @@ make check-native   # secret scan + scanner tests + C++ tests (ASan/UBSan)
                     # + SHA-256 cross-check vs. sha256sum + mutation check
                     # + database builder tests (Python vs. C++ loader)
 make sample-db      # build + gate the sample database into web/public/db
+make release-db     # instead: the pinned EMBER2024 release (what the deploy uses)
 make web-check      # WebAssembly build, type check, lint, unit tests,
                     # production build, size budget
 make web-slow       # hash 4 GiB + 3 bytes through WebAssembly
@@ -78,23 +82,29 @@ not detected. Results are *Known malicious*, *Not in known-malware list* or
 
 ## Data
 
-The real data source is [MalwareBazaar](https://bazaar.abuse.ch/) by abuse.ch.
+The daily data source is [MalwareBazaar](https://bazaar.abuse.ch/) by abuse.ch.
 Its Terms of Use require abuse.ch's consent before derived data is published;
-the maintainer is asking for it. Until it is granted the public site ships a
-**sample database** (the EICAR test file's hash plus synthetic test data,
-clearly labelled), and you can build a real database locally with your own
-free abuse.ch key and load it in your browser:
+the maintainer is asking for it. Until it is granted, you can build a
+MalwareBazaar database locally with your own free abuse.ch key and load it in
+your browser:
 
 ```bash
 read -rs ABUSE_CH_AUTH_KEY && export ABUSE_CH_AUTH_KEY   # never in a file or the command line
 python3 -I tools/db/build_db.py malwarebazaar --out ~/xq-db
 ```
 
-Meanwhile the public database will be built from
+Meanwhile the public database is built from
 [EMBER2024](https://github.com/FutureComputing4AI/EMBER2024) (Apache License
-2.0): malicious files first seen up to 2024-12-14, a **static snapshot** that
-does not include newer malware. Its licence and NOTICE are published next to
-the database ([ADR 0007](docs/adr/0007-ember2024-public-source.md)).
+2.0): 309 316 hashes of malicious files first seen up to 2024-12-14, a
+**static snapshot** that does not include newer malware. Its licence and
+NOTICE are published next to the database
+([ADR 0007](docs/adr/0007-ember2024-public-source.md)). The files are the
+assets of the GitHub release `db-ember2024`; the deploy downloads them and
+stops if any file differs from the SHA-256 pinned in
+[`deploy/db-release.json`](deploy/db-release.json)
+([ADR 0008](docs/adr/0008-pinned-database-release.md)). Tests and local
+development use a **sample database** (the EICAR test file's hash plus
+synthetic test data, clearly labelled): `make sample-db`.
 
 Details, sources considered, and the publishing gate:
 [docs/db-pipeline.md](docs/db-pipeline.md).

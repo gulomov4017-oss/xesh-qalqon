@@ -67,6 +67,17 @@ PUBLISHED_FILES: dict[str, tuple[int, str]] = {
 
 LICENSE_NAME = "LICENSE-EMBER2024.txt"
 
+# For the release notes (xqdb/release.py). Which dataset files were read is
+# in NOTICE.txt, with their SHA-256, so it is not repeated here.
+RELEASE_SUMMARY = (
+    "- Source: EMBER2024, a benchmark dataset of Windows (32-bit, 64-bit, .NET), Android, "
+    "Linux and PDF files first seen on VirusTotal from 2023-09-24 to 2024-12-14, each "
+    "labelled benign or malicious.",
+    "- Only files labelled malicious are listed: their SHA-256, family name (when the "
+    "dataset has one) and the day they were first seen.",
+    f"- The dataset files that were read, with their SHA-256, are listed in {NOTICE_NAME} below.",
+)
+
 MAX_LINE_BYTES = 16 << 20  # EMBER lines carry feature vectors: large but bounded
 _HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 

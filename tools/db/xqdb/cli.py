@@ -5,11 +5,19 @@
                               [--budget-mb N] [--window-days N] [--max-age-hours N]
     build_db.py ember         --input FILE [--input FILE ...] [--out DIR] ...
     build_db.py verify        [--dir DIR] [--previous FILE] [--min-ratio R]
+    build_db.py pin-release   --dir DIR --url URL [--pin FILE]
+    build_db.py fetch-release [--pin FILE] [--out DIR]
+    build_db.py check-release --dir DIR [--pin FILE]
 
 Every build writes signatures.bin and manifest.json to --out, after reading
 the new file back with the reader (dbformat.read_db), which repeats the C++
 loader's checks. `verify` is the publishing gate CI runs before a database
 can replace the previous one.
+
+A static database is published as files of a GitHub release. `pin-release`
+records their sizes and SHA-256 in deploy/db-release.json (committed) and
+writes RELEASE_NOTES.md; `fetch-release` downloads them at deploy time and
+stops on any difference; `check-release` compares a directory with the pin.
 
 Exit codes: 0 success, 1 failure, 2 usage error, 3 MalwareBazaar key not
 set (nothing was built; CI treats this as "skip").
@@ -27,7 +35,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
-from . import budget, dbformat, manifest
+from . import budget, dbformat, manifest, release
 from .dbformat import Entry
 from .sources import ember, malwarebazaar, sample
 
@@ -234,6 +242,37 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return EXIT_OK if not problems else EXIT_FAIL
 
 
+def _cmd_pin_release(args: argparse.Namespace) -> int:
+    directory = Path(args.dir)
+    prepared = release.pin_directory(directory, args.url)
+    notice_path = directory / ember.NOTICE_NAME
+    notice = notice_path.read_text(encoding="utf-8") if notice_path.is_file() else None
+    notes = directory / release.NOTES_NAME
+    notes.write_text(release.release_notes(prepared, notice), encoding="utf-8")
+    release.write_pins(Path(args.pin), prepared.pins)
+    print(f"pinned {len(prepared.pins.files)} files of release {prepared.pins.release} in {args.pin}:")
+    for f in prepared.pins.files:
+        print(f"  {f.sha256}  {f.size:>10}  {directory / f.name}")
+    print(f"release notes: {notes}")
+    return EXIT_OK
+
+
+def _cmd_fetch_release(args: argparse.Namespace) -> int:
+    pins = release.load_pins(Path(args.pin))
+    print(f"release {pins.release}: {pins.base_url}")
+    for f in release.fetch(pins, Path(args.out)):
+        print(f"  {f.name}: {f.size} bytes, SHA-256 matches the pin")
+    print(f"wrote {args.out}")
+    return EXIT_OK
+
+
+def _cmd_check_release(args: argparse.Namespace) -> int:
+    pins = release.load_pins(Path(args.pin))
+    release.check_directory(Path(args.dir), pins)
+    print(f"{args.dir}: all {len(pins.files)} files match {args.pin} (release {pins.release})")
+    return EXIT_OK
+
+
 def _positive_int(text: str) -> int:
     value = int(text)
     if value < 1:
@@ -285,6 +324,23 @@ def parser() -> argparse.ArgumentParser:
     v.add_argument("--expect-found", action="append", default=[], metavar="SHA256",
                    help="with --xqdbcheck: this digest must be in the database; repeatable")
     v.set_defaults(run=_cmd_verify)
+
+    pr = sub.add_parser("pin-release", help="pin a built database's files for a GitHub release")
+    pr.add_argument("--dir", required=True, help="built database directory, e.g. build/db-ember2024")
+    pr.add_argument("--url", required=True,
+                    help="https://github.com/<owner>/<repo>/releases/download/<release>/")
+    pr.add_argument("--pin", default=str(release.DEFAULT_PIN), help="pin file to write (default %(default)s)")
+    pr.set_defaults(run=_cmd_pin_release)
+
+    fr = sub.add_parser("fetch-release", help="download the pinned release files; stop on any difference")
+    fr.add_argument("--pin", default=str(release.DEFAULT_PIN), help="pin file (default %(default)s)")
+    fr.add_argument("--out", default=str(DEFAULT_OUT), help="must not exist yet (default %(default)s)")
+    fr.set_defaults(run=_cmd_fetch_release)
+
+    cr = sub.add_parser("check-release", help="compare a directory with the pin file (no network)")
+    cr.add_argument("--dir", required=True)
+    cr.add_argument("--pin", default=str(release.DEFAULT_PIN), help="pin file (default %(default)s)")
+    cr.set_defaults(run=_cmd_check_release)
     return p
 
 
@@ -298,7 +354,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     secret = os.environ.get(malwarebazaar.ENV_VAR, "").strip() or None
     try:
         return int(args.run(args))
-    except (malwarebazaar.SourceError, ember.EmberError, budget.BudgetError,
+    except (malwarebazaar.SourceError, ember.EmberError, budget.BudgetError, release.ReleaseError,
             dbformat.DbFormatError, manifest.ManifestError, OSError, ValueError) as error:
         print(f"error: {malwarebazaar.redact(str(error), secret)}", file=sys.stderr)
         return EXIT_FAIL

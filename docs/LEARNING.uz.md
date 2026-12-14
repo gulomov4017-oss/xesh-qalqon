@@ -415,6 +415,23 @@ baytlardan iborat chiqadi, ya'ni deterministik (SHA-256 testda qotirilgan).
 E2e testi uni saytda avtomatik yuklaydi va sintetik faylni "Known malicious"
 deb topadi.
 
+### 10. Release va qotirilgan xesh: ombordagi quti va daftardagi barmoq izi
+
+11 MB'lik baza git tarixiga kiritilmaydi, u GitHub Release'da turadi.
+Release ombor javoniga o'xshaydi: kaliti bor odam qutini olib, o'rniga
+boshqasini xuddi shu nom bilan qo'yib ketishi mumkin. Shuning uchun nomga
+(URL'ga) ishonmaymiz. Har bir faylning hajmi va "barmoq izi" (SHA-256)
+repodagi `deploy/db-release.json` fayliga yozib qo'yilgan. Bunga
+**pin qilish** (qotirib qo'yish) deyiladi. Bu daftar faqat commit orqali
+o'zgaradi, har bir commit esa tarixda ko'rinib turadi.
+
+Deploy har bir faylni yuklab oladi va barmoq izini daftardagisi bilan
+solishtiradi. Bitta bayt farq qilsa, fayl yetishmasa yoki 404 kelsa, deploy
+to'xtaydi va hech narsa yozmaydi. Fayllar avval vaqtinchalik papkaga
+tushadi va hammasi mos kelgandagina joyiga ko'chiriladi. Keyin baza yana
+darvozadan o'tadi. Sayt yig'ilgandan keyin `web/dist/db` ham daftar bilan
+yana bir bor solishtiriladi.
+
 ### Himoya savollari (3-bosqich)
 
 16. **Nega MalwareBazaar bazasi hozir saytda yo'q?**
@@ -444,3 +461,13 @@ deb topadi.
 22. **15 MB baza brauzerda qancha vaqtda yuklanadi?**
     415 567 yozuvli fayl WASM'da sovuq holda 177 ms, iliq holda ~140 ms'da
     yuklanadi. Qidiruv: topilganda 154 ns, topilmaganda 98 ns.
+23. **Kimdir Release'dagi faylni almashtirib qo'ysa nima bo'ladi?**
+    Deploy faylni yuklab oladi va SHA-256'ni `deploy/db-release.json` bilan
+    solishtiradi. Mos kelmasa, deploy to'xtaydi. Bazani o'zgartirishning
+    yagona yo'li pin faylini o'zgartiradigan commit, u esa tarixda
+    ko'rinadi.
+24. **Nega bazani repoga commit qilmadingiz?**
+    To'plam statik, hajmi 11 MB. Har safar qayta yig'ilganda git tarixi
+    yana 11 MB ga o'sardi, tarixdan esa fayl o'chmaydi. Release va pin
+    repoda faqat kichik JSON faylni saqlaydi. Bazani almashtirishdan himoya
+    ikkala holatda bir xil: baza faqat commit orqali o'zgaradi.

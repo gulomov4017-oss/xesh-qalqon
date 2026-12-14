@@ -129,8 +129,9 @@ jobs:
           path: db
 
       # The database first, the manifest last: a reader that sees the new
-      # manifest also finds the new database. The deploy job checks the
-      # pair again before it puts them on the site.
+      # manifest also finds the new database. The site's deploy does not
+      # read db-latest yet: it takes the release pinned in
+      # deploy/db-release.json (docs/adr/0008-pinned-database-release.md).
       - name: Replace the release assets
         env:
           GH_TOKEN: ${{ github.token }}
