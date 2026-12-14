@@ -34,7 +34,7 @@ async function open(page: Page): Promise<Watch> {
       watch.errors.push(message.text());
     }
   });
-  await page.goto('/');
+  await page.goto('/harness.html');
   await expect(page.locator('#engine-status')).toHaveText(/^ready/);
   // The published sample database loads by itself; wait for it so every
   // test starts from the same state.
@@ -118,6 +118,6 @@ test('cancel stops a running scan', async ({ page }) => {
   const result = row(page, 'benchmark-256MiB.bin');
   await expect(result.locator('td.verdict')).toHaveText(/^\d+%$/);
   await page.locator('#cancel').click();
-  await expect(result.locator('td.verdict')).toHaveText('Error (cancelled)');
+  await expect(result.locator('td.verdict')).toHaveText('Could not check (cancelled)');
   await expect(page.locator('#job-status')).toHaveText(/^cancelled/);
 });

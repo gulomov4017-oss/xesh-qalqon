@@ -14,7 +14,9 @@ const dist = new URL('../dist/', import.meta.url).pathname;
 
 const gzip = (path) => gzipSync(readFileSync(path), { level: 9 }).length;
 const html = readFileSync(join(dist, 'index.html'), 'utf8');
-const initial = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+// Every script the page names: the bundles under assets/ and the small
+// classic script that applies the saved theme before the first paint.
+const initial = [...html.matchAll(/(?:src|href)="\.\/([^"]+\.js)"/g)].map((m) => m[1]);
 
 const rows = [];
 let initialGzip = 0;

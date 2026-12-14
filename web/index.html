@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="uz" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <!-- GitHub Pages cannot send headers, so the policy is a <meta> tag.
@@ -10,53 +10,27 @@
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      name="description"
+      content="XeshQalqon: fayllaringiz SHA-256 xeshini brauzerning oʻzida hisoblab, maʼlum zararli fayllar roʻyxatida qidiradi. Fayllar kompyuteringizdan chiqmaydi."
+    />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>XeshQalqon — engine harness</title>
+    <!-- Linked (not imported from JS) so that no <style> element is ever
+         injected: the policy allows style sheets from this site only. -->
+    <link rel="stylesheet" href="/src/styles/app.css" />
+    <!-- Classic, blocking script: applies the saved theme and language before
+         the first paint, so the page does not flash in the wrong theme. -->
+    <script src="/prefs-init.js"></script>
+    <title>Skaner — XeshQalqon</title>
   </head>
   <body>
-    <main>
-      <h1>XeshQalqon — engine harness</h1>
-      <p>
-        Temporary developer page for phase 2: it exercises the WebAssembly engine and the scan worker.
-        The real interface replaces it in phase 4. Files never leave this computer.
-      </p>
-
-      <p>Engine: <output id="engine-status">loading…</output></p>
-
-      <p>
-        <label>Signature database (.bin): <input type="file" id="db-input" /></label>
-        <output id="db-status">no database loaded</output>
-      </p>
-
-      <p>
-        <label>Files: <input type="file" id="file-input" multiple /></label>
-        <label>Folder: <input type="file" id="folder-input" webkitdirectory multiple /></label>
-      </p>
-
-      <p id="drop-zone" tabindex="0">Drop files or folders here.</p>
-
-      <p>
-        <button type="button" id="cancel" disabled>Cancel</button>
-        <button type="button" id="bench">Benchmark: hash 256 MiB</button>
-        <output id="job-status"></output>
-      </p>
-
-      <table>
-        <caption>Results</caption>
-        <thead>
-          <tr>
-            <th scope="col">File</th>
-            <th scope="col">Size (bytes)</th>
-            <th scope="col">Result</th>
-            <th scope="col">SHA-256</th>
-            <th scope="col">MB/s</th>
-          </tr>
-        </thead>
-        <tbody id="results"></tbody>
-      </table>
-
-      <p>CSP violations on this page: <output id="csp-violations">0</output></p>
-    </main>
-    <script type="module" src="/src/harness/main.ts"></script>
+    <div id="app">
+      <noscript>
+        <p lang="uz">XeshQalqon JavaScript va WebAssembly bilan ishlaydi: fayllar shu brauzerning oʻzida tekshiriladi. Iltimos, JavaScriptʼni yoqing.</p>
+        <p lang="en">XeshQalqon needs JavaScript and WebAssembly: files are checked inside this browser. Please turn JavaScript on.</p>
+      </noscript>
+    </div>
+    <script type="module" src="/src/ui/main.ts"></script>
   </body>
 </html>

@@ -31,6 +31,14 @@ export default defineConfig({
     // every browser that runs module workers has it.
     modulePreload: { polyfill: false },
     sourcemap: false,
+    rolldownOptions: {
+      // The site, and the phase 2 engine harness (kept for the e2e tests and
+      // measurements; not linked from the site, marked noindex).
+      input: {
+        main: 'index.html',
+        harness: 'harness.html',
+      },
+    },
   },
   worker: {
     format: 'es',

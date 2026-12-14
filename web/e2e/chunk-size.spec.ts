@@ -12,7 +12,7 @@ test('@bench chunk size vs throughput in the browser', async ({ page }) => {
   test.setTimeout(10 * 60_000);
   const rows: string[] = [];
   for (const chunk of [64 * KiB, 256 * KiB, MiB, 4 * MiB, 16 * MiB]) {
-    await page.goto(`/?chunk=${chunk}`);
+    await page.goto(`/harness.html?chunk=${chunk}`);
     await expect(page.locator('#engine-status')).toHaveText(/^ready/);
     const speeds: number[] = [];
     for (let run = 1; run <= 3; run += 1) {
@@ -36,7 +36,7 @@ const benchFile = env['XQ_BENCH_FILE'];
 test('@bench real file from disk', async ({ page }) => {
   test.skip(benchFile === undefined, 'set XQ_BENCH_FILE to a large file');
   test.setTimeout(10 * 60_000);
-  await page.goto('/');
+  await page.goto('/harness.html');
   await expect(page.locator('#engine-status')).toHaveText(/^ready/);
   const speeds: number[] = [];
   for (let run = 1; run <= 3; run += 1) {

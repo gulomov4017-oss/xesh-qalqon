@@ -32,7 +32,7 @@ test('the published sample database loads by itself and finds the synthetic test
   const requests: string[] = [];
   page.on('request', (request) => requests.push(new URL(request.url()).pathname));
 
-  await page.goto('/');
+  await page.goto('/harness.html');
   await expect(page.locator('#db-status')).toHaveText(
     /^20017 entries from SAMPLE, SAMPLE \(synthetic test data\), built 2026-12-14, loaded in [\d.]+ ms$/,
   );
@@ -55,7 +55,7 @@ test('a database that does not match its manifest is refused', async ({ page }) 
     body[200] = (body[200] ?? 0) ^ 0x01; // one bit in the digests
     await route.fulfill({ response, body: NodeBuffer.from(body) });
   });
-  await page.goto('/');
+  await page.goto('/harness.html');
   // The header still matches the manifest; the loader's seal check over
   // the whole file catches the change.
   await expect(page.locator('#db-status')).toHaveText('rejected: integrity_mismatch');
@@ -74,10 +74,10 @@ test('a broken or missing manifest is reported, and scanning says there is no da
   await page.route('**/db/manifest.json', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"schema": 1, "file": "../x.bin"}' }),
   );
-  await page.goto('/');
+  await page.goto('/harness.html');
   await expect(page.locator('#db-status')).toHaveText('rejected: manifest_invalid');
   await scanText(page, 'a.txt', 'abc');
-  await expect(verdict(page, 'a.txt')).toHaveText('Error (no-database)');
+  await expect(verdict(page, 'a.txt')).toHaveText('Could not check (no-database)');
 
   await page.unroute('**/db/manifest.json');
   await page.route('**/db/manifest.json', (route) => route.fulfill({ status: 404, body: 'not found' }));

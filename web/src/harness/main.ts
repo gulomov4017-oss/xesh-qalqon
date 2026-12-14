@@ -8,7 +8,7 @@ import type { FileResult, Verdict } from '../scan/scan-engine';
 const VERDICT_LABEL: Record<Verdict, string> = {
   'known-malicious': 'Known malicious',
   'not-in-list': 'Not in known-malware list',
-  error: 'Error',
+  error: 'Could not check',
 };
 
 function element<T extends HTMLElement>(id: string, type: { new (): T; prototype: T }): T {

@@ -5,9 +5,10 @@ the site computes each file's SHA-256 locally and looks it up in a database of
 known-malicious hashes. Files never leave your computer: hashing and lookup run
 entirely in your browser, in our own C++ engine compiled to WebAssembly.
 
-> Status: **work in progress — phase 3 of 7 (database pipeline)**. There
-> is a developer test page but no real interface yet (phase 4). Full
-> documentation, screenshots and an Uzbek README arrive in phase 7.
+> Status: **work in progress — phase 4 of 7 (interface)**. The Scanner and
+> Hash lookup pages work, in Uzbek and English. The Database, How it works,
+> Lab and About pages arrive in phase 5; full documentation, screenshots and
+> an Uzbek README in phase 7.
 
 ## What exists now
 
@@ -33,8 +34,12 @@ is built to WebAssembly and runs only inside a Web Worker.
 - `src/workers/` — the scan worker.
 - `src/db/` — downloads `manifest.json` and the database it names (same
   origin only) and checks that they match before loading.
-- `index.html` + `src/harness/` — temporary developer page (replaced in
-  phase 4).
+- `src/ui/` — the interface (no framework): Scanner and Hash lookup pages,
+  Uzbek and English text, dark and light themes, JSON/CSV reports. Every
+  untrusted name reaches the page as text only, through one DOM helper
+  ([ADR 0009](docs/adr/0009-ui-design-direction.md)).
+- `index.html` — the site. `harness.html` + `src/harness/` — the phase 2
+  developer page, kept for engine tests and benchmarks (not linked).
 
 `tools/db/` — the database builder (Python, standard library only): sample
 data, MalwareBazaar export, EMBER2024 files → `signatures.bin` +
@@ -67,7 +72,8 @@ make check          # all of the above
 
 make bench          # native -O3 benchmark
 make bench-web      # WebAssembly benchmark in Node
-cd web && npm run dev   # developer page on http://localhost:5173
+cd web && npm run dev   # the site on http://localhost:5173
+                        # (engine harness: /harness.html)
 ```
 
 Playwright uses its own Chromium (`npx playwright install chromium`), or the
@@ -78,7 +84,7 @@ installed Google Chrome with `XQ_PW_CHANNEL=chrome`.
 Hash matching only recognises files that are **already known**. Changing a
 single byte of a file changes its SHA-256 completely, so a modified sample is
 not detected. Results are *Known malicious*, *Not in known-malware list* or
-*Error* — never "safe". This is not a replacement for an antivirus.
+*Could not check* — never "safe". This is not a replacement for an antivirus.
 
 ## Data
 

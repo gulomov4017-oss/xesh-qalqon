@@ -471,3 +471,163 @@ yana bir bor solishtiriladi.
     yana 11 MB ga o'sardi, tarixdan esa fayl o'chmaydi. Release va pin
     repoda faqat kichik JSON faylni saqlaydi. Bazani almashtirishdan himoya
     ikkala holatda bir xil: baza faqat commit orqali o'zgaradi.
+
+---
+
+## 4-bosqich: Interfeys (Skaner va Xesh qidirish)
+
+### 1. Dizayn qarori va ADR: qaror daftari
+
+Ikkita maket (A "Asbob" va B "Qalqon") ko'rsatildi, A tanlandi va B'dan
+ikki narsa olindi: zararli qatorni ochganda oddiy tilda tushuntirish va bo'sh
+tashlash maydonidagi bir qatorli yo'riqnoma. Bu `docs/adr/0009` da yozilgan.
+ADR qaror daftariga o'xshaydi: bir yildan keyin "nega jadval, nega kartalar
+emas?" deb so'rashsa, javob o'sha yerda turadi.
+
+### 2. Uchta natija: termometr "sog'lom" demaydi
+
+Termometr faqat haroratni ko'rsatadi, "siz sog'lomsiz" demaydi. Bizning
+natijalar ham shunday: "Maʼlum zararli", "Zararlilar roʻyxatida yoʻq",
+"Tekshirib boʻlmadi". "Xato" so'zi olib tashlandi: u fayl haqida hukmga
+o'xshab qolardi, aslida esa fayl bilan nima bo'lgani (o'qib bo'lmadi, bekor
+qilindi, baza yo'q) aytiladi. Holat nomlari rasmiy belgilar bilan yozilgan:
+ʻ (U+02BB) va ʼ (U+02BC). Unit test o'zbekcha matnda oddiy `'` belgisini
+topsa, yiqiladi.
+
+### 3. Ishonchsiz matn: konvertdagi xat
+
+Fayl nomi va oila nomi begona odam yozgan matn. Uni pochta konvertidagi
+xatdek o'qiymiz: ichida "eshikni och" deb yozilgan bo'lsa ham, xat faqat
+o'qiladi, buyruq bajarilmaydi. Kodda buning yagona yo'li `el()` yordamchisi:
+matn har doim `Text` tuguniga aylanadi (`innerHTML` ishlatilmaydi), `on…`
+va `style` atributlari rad etiladi, havolalar faqat `https:`, `#`, `./`, `db/`,
+`blob:` bo'lishi mumkin. E2E test `<img src=x onerror=alert(1)>.txt` nomli
+fayl va `<b onmouseover=…>` oilali baza bilan buni tekshiradi: hech qanday
+element paydo bo'lmaydi, dialog ochilmaydi.
+
+Oila nomi uzun bo'lsa, u nuqtadan keyin bo'linadi (`XeshQalqon.` |
+`SyntheticTest`). Buning uchun matnga `<wbr>` elementlari qo'shiladi.
+Ular ham `createElement` bilan yasaladi, HTML sifatida o'qilmaydi.
+
+### 4. CSP va uslublar: eshikdan chiqishdan oldin kiyinish
+
+CSP sahifa ichidagi `<style>` va `style="…"` ni taqiqlaydi. Shuning uchun:
+
+- CSS alohida fayl (`app.css`) va `index.html` da `<link>` orqali ulanadi.
+  JS'dan import qilinsa, Vite dev rejimida `<style>` qo'shardi va CSP uni
+  to'sardi.
+- Mavzu (qorong'i/yorug') `localStorage` da saqlanadi. Uni sahifa
+  chizilishidan **oldin** qo'llash kerak, aks holda sahifa bir lahza
+  boshqa rangda "yaltirab" ketadi. Buni ko'chaga chiqqandan keyin emas,
+  eshikdan chiqishdan oldin kiyinishga o'xshatish mumkin. Bu ishni
+  `prefs-init.js` qiladi: oddiy (modul emas) skript, `<head>` da, 681 bayt.
+  Inline skript CSP'da taqiqlangan, shuning uchun u alohida fayl.
+- Cookie yo'q, analitika yo'q: tanlov faqat shu qurilmada qoladi.
+
+### 5. Xesh marshrutlar: kitobdagi xatcho'p
+
+`#/` va `#/lookup` manzillari kitobdagi xatcho'pga o'xshaydi: boshqa
+sahifaga o'tganda kitob yopilmaydi. Sahifa qayta yuklanmaydi, shuning uchun
+WASM dvigatel, 11 MB baza va skaner natijalari xotirada qoladi. GitHub Pages
+uchun qo'shimcha sozlash kerak emas. Sahifa almashganda fokus sarlavhaga
+(`h1`) o'tadi: ekran o'quvchi (screen reader) foydalanuvchisi yangi sahifa
+ochilganini eshitadi.
+
+### 6. Holat (state) DOM'dan tashqarida: ombor daftari
+
+Qaysi fayl qanday natija bergani `ScanSession` da turadi (DOM'siz klass).
+Bu ombor daftariga o'xshaydi: vitrinani (sahifani) istalgan payt qayta
+terish mumkin, daftar o'zgarmaydi. Shuning uchun til almashganda butun
+interfeys qayta chiziladi, natijalar esa yo'qolmaydi. `ScanSession`
+soxta skaner bilan unit testlarda tekshiriladi: natija, bekor qilish,
+ishchi yiqilishi, tozalash.
+
+Progress xabarlari sekundiga ko'p marta keladi. Har biri uchun jadvalni
+qayta chizish o'rniga, ular `requestAnimationFrame` bilan yig'iladi va
+ekran yangilanishida bir marta chiziladi. Bu avtobusga o'xshaydi: har bir
+yo'lovchi uchun alohida avtobus yuborilmaydi, bekatdagilar yig'ilib bir
+reysda ketadi.
+
+### 7. Klaviatura va ekran o'quvchi: vokzal diktori
+
+- "Maʼlum zararli" belgisi tugma (`button`), `aria-expanded` bilan. Enter
+  yoki Space tushuntirishni ochadi va yopadi, fokus tugmada qoladi.
+- "Asosiy qismga o'tish" havolasi menyuni chetlab o'tadi.
+- Qisqa xabarlar ("Nusxa olindi", "Tekshiruv tugadi: …") `aria-live`
+  hududi orqali o'qiladi. Bu vokzal diktoriga o'xshaydi: hamma narsani
+  emas, faqat muhim e'lonlarni aytadi. Progress har 100 ms'da e'lon
+  qilinmaydi.
+- Har natijaning o'z shakli bor (sakkizburchak, doira, uchburchak), rang
+  ko'rmaydigan odam ham farqlaydi. Barcha matn/fon juftlarining kontrasti
+  kamida 5,48:1 (WCAG AA talabi 4,5:1); bu haqiqiy CSS ranglaridan
+  hisoblangan.
+- `prefers-reduced-motion` yoqilgan bo'lsa, animatsiyalar o'chadi.
+
+### 8. Moslashuvchan jadval: xona emas, javon o'lchami
+
+Skaner jadvali kamida ~940 px joy so'raydi (o'lchangan, ikkala tilda).
+Undan tor joyda har bir natija yorliqli blokka aylanadi. Bu yerda oyna
+kengligi emas, **container query** ishlatilgan: savol "xona qanchalik
+katta?" emas, "kitob qo'yiladigan javon qanchalik keng?". Yon panel 236 px
+olgani uchun, 1280 px oynada jadval sig'adi, 1024 px oynada esa bloklarga
+o'tadi. 360 px telefonda ham gorizontal aylantirish yo'q (e2e test buni
+o'lchaydi), menyu tugmasi yon panelni ochadi, Escape yopadi.
+
+### 9. Hisobot va CSV in'ektsiyasi: chek ustidagi "nusxa" muhri
+
+JSON va CSV hisobot brauzerning o'zida yasaladi va `blob:` havola orqali
+saqlanadi, hech narsa yuborilmaydi. Excel `=`, `+`, `-`, `@` bilan
+boshlangan katakni formula deb bajarishi mumkin. Fayl nomi
+`=HYPERLINK(…)` bo'lsa, bu xavfli. Shuning uchun bunday katak oldiga `'`
+qo'yiladi: bu chek ustidagi "nusxa" muhriga o'xshaydi, kassir uni pul deb
+qabul qilmaydi. CSV boshida UTF-8 BOM bor: Excel o'zbekcha harflarni
+(ʻ, ʼ) to'g'ri o'qiydi. JSON'da izoh bor: `not_in_list` "xavfsiz"
+degani emas.
+
+### 10. Ikki tilli lug'at: bir xil sahifa raqamlari
+
+Barcha matnlar `uz.ts` va `en.ts` katalogida. `en` ning turi `uz` dan
+olinadi, shuning uchun inglizcha matn tushib qolsa, loyiha yig'ilmaydi
+(kompilyator xatosi). Bu ikki tilli lug'atga o'xshaydi: har bir so'zning
+ikkala tilda ham bir xil sahifa raqami bor. Raqamlar ham tilga qarab
+yoziladi: `20 017` va `11,2 MB` (o'zbekcha), `20,017` va `11.2 MB`
+(inglizcha). Bu qoidalar `Intl` ga emas, o'zimizning kichik funksiyalarga
+yozilgan: brauzerlar o'zbekcha uchun turlicha ma'lumot beradi.
+
+O'lchovlar: boshlang'ich JS 18,1 KB gzip (`prefs-init.js` bilan; byudjet 150 KB), CSS 3,8 KB
+gzip, hech qanday kutubxona qo'shilmadi. Testlar: 217 unit, 16 e2e (7 tasi
+yangi sayt uchun).
+
+### Himoya savollari (4-bosqich)
+
+25. **Nega natija "xavfsiz" emas, "Zararlilar roʻyxatida yoʻq"?**
+    Xesh faqat ma'lum fayllarni taniydi: bitta bayt o'zgarsa, xesh boshqacha
+    bo'ladi. "Ro'yxatda yo'q" faktni aytadi, "xavfsiz" esa biz bilmaydigan
+    narsani va'da qilardi. Testlar statuslarda "safe/xavfsiz/toza" so'zi
+    yo'qligini tekshiradi.
+26. **Fayl nomi `<script>` bo'lsa nima bo'ladi?**
+    U matn sifatida ko'rinadi. DOM faqat `el()` orqali quriladi, matn
+    `Text` tuguniga aylanadi, `innerHTML` ishlatilmaydi. Hatto shunday
+    xato bo'lsa ham, CSP inline skript va `on…` hodisalarini bloklaydi. E2E
+    testlar CSP buzilishlari soni 0 ekanini tekshiradi.
+27. **Mavzu nega `prefs-init.js` da, asosiy JS'da emas?**
+    Asosiy JS modul, u sahifa chizilgandan keyin ishlaydi. Mavzu esa birinchi
+    chizishdan oldin kerak, aks holda sahifa yaltiraydi. Inline skript CSP'da
+    taqiqlangan, shuning uchun u alohida, bloklovchi kichik fayl.
+28. **Tushuntirishni klaviatura bilan qanday ochasiz?**
+    Belgi `button`, `aria-expanded` va `aria-controls` bilan. Tab bilan
+    kelib Enter yoki Space bosiladi. Qayta chizilgandan keyin fokus yana
+    o'sha tugmaga qaytariladi (`data-focus` kaliti orqali).
+29. **Nega oyna kengligi emas, container query?**
+    Jadvalga yon panelsiz joy kerak. Oyna 1100 px bo'lsa ham, jadvalga
+    ~800 px qoladi. Container query aynan jadval turgan joyning kengligini
+    o'lchaydi.
+30. **CSV in'ektsiyasi nima va qanday to'sildi?**
+    Elektron jadval `=`, `+`, `-`, `@` bilan boshlangan katakni formula deb
+    bajaradi. Bunday matnli katak oldiga `'` qo'shiladi, keyin u oddiy matn
+    bo'lib qoladi. Unit test `=HYPERLINK(…)` va `=cmd|…` misollarini
+    tekshiradi.
+31. **Boshqa sahifaga o'tsam, skaner natijalari yo'qoladimi?**
+    Yo'q. Marshrut `#` dan keyin o'zgaradi, sahifa qayta yuklanmaydi.
+    Natijalar `ScanSession` da, qidiruv natijalari esa modul holatida
+    turadi. E2E test sahifalar orasida borib kelib tekshiradi.
