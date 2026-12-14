@@ -1,0 +1,44 @@
+# --- Secrets: never commit (tools/ci/scan_secrets.py also enforces this) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+secrets/
+*.secret
+
+# --- Build output ------------------------------------------------------------
+build/
+dist/
+*.o
+*.a
+*.wasm
+coverage/
+
+# Signature databases are generated (tools/db) and published outside git.
+*.bin
+
+# --- Web tooling (phase 2+) ----------------------------------------------------
+node_modules/
+playwright-report/
+test-results/
+
+# --- Python ------------------------------------------------------------------
+__pycache__/
+*.pyc
+
+# --- Editors / OS --------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store

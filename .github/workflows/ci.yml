@@ -1,0 +1,61 @@
+# CI: runs on every push and pull request. Later phases add WASM, web tests
+# and end-to-end tests as further jobs.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to a full commit SHA: a tag can be moved to other
+      # code later, a commit cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0          # full history: a secret deleted later is still leaked
+          persist-credentials: false
+
+      - name: Scanner self-tests
+        run: make tools-test
+
+      - name: Scan working tree and git history
+        run: make secrets-check
+
+  native:
+    name: C++ core (ASan + UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Some runner kernels use vm.mmap_rnd_bits=32, which breaks ASan start-up
+      # ("AddressSanitizer:DEADLYSIGNAL"). 28 is the known harmless fix.
+      - name: ASan-compatible ASLR setting
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Compiler version
+        run: g++ --version
+
+      - name: Tests (-Werror, AddressSanitizer + UBSan)
+        run: make test
+
+      - name: SHA-256 cross-check against coreutils sha256sum
+        run: make crosscheck
+
+      - name: Mutation check (every planted bug must be caught)
+        run: make mutants
+
+      - name: Benchmark smoke run (small n, numbers not compared)
+        run: make bench BENCH_ARGS=100000
