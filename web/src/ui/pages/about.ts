@@ -5,13 +5,18 @@
 import { el, replaceChildren } from '../dom';
 import { t } from '../i18n/i18n';
 import { icon } from '../icons';
+import { AUTHOR_GITHUB, AUTHOR_NAME, REPO_URL } from '../site';
 import { bulletList, card, pageShell } from './common';
 
-const REPO = 'https://github.com/gulomov4017-oss/xesh-qalqon';
 const EMBER = 'https://github.com/FutureComputing4AI/EMBER2024';
 
-function external(href: string, text: string): HTMLAnchorElement {
-  return el('a', { href, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer' }, text, icon('external', 'ext'));
+function external(href: string, text: string, title?: string): HTMLAnchorElement {
+  return el(
+    'a',
+    { href, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer', title },
+    text,
+    icon('external', 'ext'),
+  );
 }
 
 export class AboutPage {
@@ -43,7 +48,19 @@ export class AboutPage {
           el('p', {}, m.dataBazaar),
           el('p', {}, m.dataCode),
         ),
-        card('source', m.sourceTitle, el('p', {}, m.sourceText), el('p', {}, external(REPO, 'github.com/gulomov4017-oss/xesh-qalqon'))),
+        card('source', m.sourceTitle, el('p', {}, m.sourceText), el('p', {}, external(REPO_URL, 'github.com/gulomov4017-oss/xesh-qalqon'))),
+        card(
+          'author',
+          m.authorTitle,
+          el(
+            'p',
+            {},
+            `${m.authorText} `,
+            el('strong', { class: 'author-name' }, AUTHOR_NAME),
+            ' · ',
+            external(AUTHOR_GITHUB, 'GitHub', m.authorGithubTitle),
+          ),
+        ),
       ),
     );
   }

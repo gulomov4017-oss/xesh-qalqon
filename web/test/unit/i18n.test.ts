@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../../src/ui/i18n/en';
 import { catalog, reasonLabel, statusLabel, type Catalog } from '../../src/ui/i18n/i18n';
 import { uz } from '../../src/ui/i18n/uz';
+import { AUTHOR_GITHUB, AUTHOR_NAME } from '../../src/ui/site';
 
 type Entry = string | readonly string[] | ((...args: unknown[]) => string);
 
@@ -123,5 +124,14 @@ describe('result names (ADR 0009)', () => {
   it('describe the static EMBER2024 snapshot by month', () => {
     expect(catalog('uz').dbSnapshot('2024-12-14')).toBe('Statik toʻplam, 2024-yil dekabrgacha');
     expect(catalog('en').dbSnapshot('2024-12-14')).toBe('Static snapshot, up to December 2024');
+  });
+});
+
+describe('author', () => {
+  it('is written with the official ʻ (U+02BB) and links to an https GitHub page', () => {
+    expect(AUTHOR_NAME).toBe('Ozodbek G\u02bbulomov');
+    expect(AUTHOR_NAME).not.toMatch(/['‘’`´ʼ]/);
+    expect(AUTHOR_GITHUB).toMatch(/^https:\/\/github\.com\/[\w-]+$/);
+    expect(uz.authorLabel).toBe('Muallif');
   });
 });

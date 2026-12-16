@@ -34,7 +34,14 @@ test('navigation: every page has its address, title, heading and focus', async (
     await expect(page.locator('h1')).toHaveText(uz);
     await expect(page.locator('h1')).toBeFocused();
     await expect(page.locator('nav a[aria-current="page"]')).toHaveAttribute('data-route', route);
+    // The author line is under every page, outside <main>.
+    await expect(page.locator('footer.site-foot')).toHaveText('Muallif: Ozodbek Gʻulomov · GitHub');
   }
+  const github = page.locator('footer.site-foot a');
+  await expect(github).toHaveAttribute('href', 'https://github.com/gulomov4017-oss');
+  await expect(github).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(github).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await expect(page.locator('main footer')).toHaveCount(0);
   await expect(page).toHaveTitle('Skaner — XeshQalqon');
 
   // The address alone opens the page (a shared link, a reload).
@@ -42,6 +49,7 @@ test('navigation: every page has its address, title, heading and focus', async (
   await expect(page.locator('h1')).toHaveText('Qanday ishlaydi');
   await page.locator('[data-lang="en"]').click();
   await expect(page.locator('h1')).toHaveText('How it works');
+  await expect(page.locator('footer.site-foot')).toHaveText('Author: Ozodbek Gʻulomov · GitHub');
   for (const { route, en } of ROUTES.slice(2)) {
     await expect(page.locator(`nav a[data-route="${route}"]`)).toContainText(en === 'About & limitations' ? 'About & limits' : en);
   }
@@ -166,12 +174,21 @@ test('about page: limitations first, privacy, threat model, licences, source', a
   await page.locator('#limits-link').click();
   await expect(page).toHaveURL(/#\/about$/);
   const cards = page.locator('main .card h2');
-  await expect(cards).toHaveText(['Cheklovlar', 'Maxfiylik', 'Tahdid modeli (qisqacha)', 'Maʼlumotlar va litsenziyalar', 'Ochiq kod']);
+  await expect(cards).toHaveText([
+    'Cheklovlar',
+    'Maxfiylik',
+    'Tahdid modeli (qisqacha)',
+    'Maʼlumotlar va litsenziyalar',
+    'Ochiq kod',
+    'Muallif',
+  ]);
+  await expect(page.locator('#author .author-name')).toHaveText('Ozodbek Gʻulomov');
+  await expect(page.locator('#author a')).toHaveAttribute('href', 'https://github.com/gulomov4017-oss');
   await expect(page.locator('#limits li')).toHaveCount(6);
   await expect(page.locator('#limits')).toContainText('xavfsiz degani emas');
   await expect(page.locator('#source a')).toHaveAttribute('href', 'https://github.com/gulomov4017-oss/xesh-qalqon');
   // Every link that leaves the site opens a new tab without a referrer.
-  for (const link of await page.locator('main a[href^="https://"]').all()) {
+  for (const link of await page.locator('main a[href^="https://"], footer a').all()) {
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
   }

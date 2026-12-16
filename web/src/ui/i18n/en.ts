@@ -369,5 +369,9 @@ export const en: Catalog = {
     'published on the site, but you can build a database yourself with your own key.',
   dataCode: 'The code is under the MIT licence.',
   sourceTitle: 'Open source',
+  authorLabel: 'Author',
+  authorTitle: 'Author',
+  authorText: 'XeshQalqon is written and maintained by',
+  authorGithubTitle: 'The author’s GitHub page (opens in a new tab)',
   sourceText: 'All the code, the database build pipeline and the tests are on GitHub. If you find a bug, leave an issue there.',
 };

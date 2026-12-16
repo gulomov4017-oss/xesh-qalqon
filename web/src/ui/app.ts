@@ -18,6 +18,7 @@ import { LookupPage } from './pages/lookup';
 import { ScannerPage } from './pages/scanner';
 import { LANG_KEY, THEME_KEY, savePref, type StorageLike, type Theme } from './prefs';
 import { ROUTES, hashFor, routeFromHash, type Route } from './router';
+import { AUTHOR_GITHUB, AUTHOR_NAME } from './site';
 import type { ScanSession } from './scan-session';
 import { focusKeyOf, restoreFocus } from './view';
 
@@ -168,10 +169,41 @@ export class App {
     const announcer = el('div', { class: 'sr', 'aria-live': 'polite', 'aria-atomic': 'true', id: 'announcer' });
     setAnnouncer(announcer);
 
-    replaceChildren(root, skip, mobileBar, el('div', { class: 'app' }, this.#side, this.#main), announcer);
+    replaceChildren(
+      root,
+      skip,
+      mobileBar,
+      el('div', { class: 'app' }, this.#side, el('div', { class: 'content' }, this.#main, this.#footer())),
+      announcer,
+    );
     this.#renderDbCard();
     this.#go(this.#route, false);
     restoreFocus(root, focusKey);
+  }
+
+  /** The same short line under every page: the author and a link to their GitHub. */
+  #footer(): HTMLElement {
+    const m = t();
+    return el(
+      'footer',
+      { class: 'site-foot' },
+      `${m.authorLabel}: `,
+      el('span', { class: 'author-name' }, AUTHOR_NAME),
+      ' · ',
+      el(
+        'a',
+        {
+          href: AUTHOR_GITHUB,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          referrerpolicy: 'no-referrer',
+          title: m.authorGithubTitle,
+          'data-focus': 'footer-github',
+        },
+        'GitHub',
+        icon('external', 'ext'),
+      ),
+    );
   }
 
   #brand(): HTMLSpanElement {

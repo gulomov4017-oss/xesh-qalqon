@@ -376,6 +376,10 @@ export const uz = {
     'eʼlon qilinmaydi, lekin oʻz kalitingiz bilan bazani oʻzingiz yasashingiz mumkin.',
   dataCode: 'Kod MIT litsenziyasi ostida.',
   sourceTitle: 'Ochiq kod',
+  authorLabel: 'Muallif',
+  authorTitle: 'Muallif',
+  authorText: 'XeshQalqonni yaratgan va qoʻllab-quvvatlaydi:',
+  authorGithubTitle: 'Muallifning GitHub sahifasi (yangi oynada)',
   sourceText: 'Kodning hammasi, bazani yasash quvuri va testlar GitHubda. Xato topsangiz, u yerda xabar qoldiring (issue).',
 } as const;
 

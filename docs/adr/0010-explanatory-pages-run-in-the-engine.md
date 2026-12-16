@@ -105,9 +105,16 @@ both languages.
 - a short threat model (what it protects against, and what it does not);
 - data and licences: EMBER2024 under Apache-2.0, MalwareBazaar not
   published until consent, the code under MIT;
-- the source link.
+- the source link;
+- the author: Ozodbek Gʻulomov, with a link to the author’s GitHub page.
 
-The author's name is not on the site; it is in `LICENSE`.
+**Every page ends with the same short line**: "Muallif: Ozodbek Gʻulomov ·
+GitHub" ("Author: …" in English). It is outside `<main>`, so the pages,
+which replace the contents of `<main>`, do not remove it. The name is a
+proper name: it is written the same in both languages, with the official
+ʻ (U+02BB). It lives in `src/ui/site.ts`, not in the catalogue. The
+maintainer asked for this on 2026-12-16; at first the name was only in
+`LICENSE`.
 
 ## Consequences
 
