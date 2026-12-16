@@ -5,6 +5,8 @@ import type { DatabaseInfo, DemoTable, HashDosResult, HashTrace, LookupResult, T
 import type { DbManifest } from '../db/manifest';
 import type { JobSummary, RequestErrorCode, WorkerRequest, WorkerResponse } from './protocol';
 import type { FileProgress, FileResult, ReadableBlob } from './scan-engine';
+import { trustedScriptUrl } from '../security/trusted-types';
+import scanWorkerUrl from '../workers/scan.worker.ts?worker&url';
 
 /** The part of Worker that the client uses (a fake can stand in for tests). */
 export interface WorkerLike {
@@ -15,7 +17,9 @@ export interface WorkerLike {
 }
 
 export function createScanWorker(): WorkerLike {
-  return new Worker(new URL('../workers/scan.worker.ts', import.meta.url), { type: 'module', name: 'xq-scan' });
+  // The URL goes through the Trusted Types policy (the CSP refuses a plain
+  // string here); `?worker&url` still has Vite bundle the worker.
+  return new Worker(trustedScriptUrl(scanWorkerUrl), { type: 'module', name: 'xq-scan' });
 }
 
 export class ScanClientError extends Error {

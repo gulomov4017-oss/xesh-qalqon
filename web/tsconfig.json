@@ -22,7 +22,8 @@
     "verbatimModuleSyntax": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "test", "bench", "e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "test", "bench", "e2e", "build-plugins", "vite.config.ts", "playwright.config.ts"]
 }

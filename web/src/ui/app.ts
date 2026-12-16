@@ -5,7 +5,7 @@
 
 import type { ScanClient } from '../scan/scan-client';
 import { setAnnouncer } from './announce';
-import { LICENCE_FILES, type DbState, type DbStore } from './db-state';
+import { licenceFiles, type DbState, type DbStore } from './db-state';
 import { el, replaceChildren } from './dom';
 import { formatBytes, formatInteger, isoDayFromUnix, type Lang } from './format';
 import { LANGS, catalog, currentLang, setLang, t } from './i18n/i18n';
@@ -16,9 +16,10 @@ import { HowPage } from './pages/how';
 import { LabPage } from './pages/lab';
 import { LookupPage } from './pages/lookup';
 import { ScannerPage } from './pages/scanner';
-import { LANG_KEY, THEME_KEY, savePref, type StorageLike, type Theme } from './prefs';
+import { LANG_KEY, THEME_COLORS, THEME_KEY, savePref, type StorageLike, type Theme } from './prefs';
 import { ROUTES, hashFor, routeFromHash, type Route } from './router';
 import { AUTHOR_GITHUB, AUTHOR_NAME } from './site';
+import type { OfflineStore } from './offline';
 import type { ScanSession } from './scan-session';
 import { focusKeyOf, restoreFocus } from './view';
 
@@ -53,6 +54,11 @@ export interface AppOptions {
   readonly client: ScanClient;
   readonly session: ScanSession;
   readonly db: DbStore;
+  readonly offline: OfflineStore;
+  /** Switches to the waiting new version of the site. */
+  readonly onAppUpdate: () => void;
+  /** Loads the newer database the service worker has stored. */
+  readonly onDbUpdate: () => void;
   readonly storage: StorageLike | null;
   readonly theme: Theme;
 }
@@ -60,6 +66,9 @@ export interface AppOptions {
 export class App {
   readonly #client: ScanClient;
   readonly #db: DbStore;
+  readonly #offline: OfflineStore;
+  readonly #onAppUpdate: () => void;
+  readonly #onDbUpdate: () => void;
   readonly #storage: StorageLike | null;
   readonly #pages: Record<Route, Page>;
   #root: HTMLElement | null = null;
@@ -70,12 +79,16 @@ export class App {
   #side!: HTMLElement;
   #menuButton!: HTMLButtonElement;
   #dbCard!: HTMLDivElement;
+  #updateBar!: HTMLDivElement;
   #nav!: HTMLElement;
   #loadingOwn = false;
 
   constructor(options: AppOptions) {
     this.#client = options.client;
     this.#db = options.db;
+    this.#offline = options.offline;
+    this.#onAppUpdate = options.onAppUpdate;
+    this.#onDbUpdate = options.onDbUpdate;
     this.#storage = options.storage;
     this.#theme = options.theme;
     this.#pages = {
@@ -95,6 +108,10 @@ export class App {
     this.#render();
     this.#db.subscribe(() => {
       this.#renderDbCard();
+    });
+    this.#offline.subscribe(() => {
+      this.#renderDbCard();
+      this.#renderUpdateBar();
     });
     window.addEventListener('hashchange', () => {
       this.#go(routeFromHash(window.location.hash), true);
@@ -166,6 +183,8 @@ export class App {
       this.#toggles(),
     );
     this.#main = el('main', { class: 'main', id: 'main', tabindex: -1 });
+    // Above the page on every route and on phones (the sidebar is a menu there).
+    this.#updateBar = el('div', { class: 'update-bar', role: 'status', hidden: true });
     const announcer = el('div', { class: 'sr', 'aria-live': 'polite', 'aria-atomic': 'true', id: 'announcer' });
     setAnnouncer(announcer);
 
@@ -173,10 +192,11 @@ export class App {
       root,
       skip,
       mobileBar,
-      el('div', { class: 'app' }, this.#side, el('div', { class: 'content' }, this.#main, this.#footer())),
+      el('div', { class: 'app' }, this.#side, el('div', { class: 'content' }, this.#updateBar, this.#main, this.#footer())),
       announcer,
     );
     this.#renderDbCard();
+    this.#renderUpdateBar();
     this.#go(this.#route, false);
     restoreFocus(root, focusKey);
   }
@@ -272,6 +292,7 @@ export class App {
   #setTheme(theme: Theme): void {
     this.#theme = theme;
     document.documentElement.setAttribute('data-theme', theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme]);
     savePref(this.#storage, THEME_KEY, theme);
   }
 
@@ -341,7 +362,7 @@ export class App {
       if (!state.fromFile && manifest?.attribution != null) {
         card.append(this.#attribution(manifest.attribution.text, manifest.attribution.url));
       }
-      const licence = state.fromFile ? undefined : LICENCE_FILES[info.source];
+      const licence = state.fromFile ? undefined : licenceFiles(info.source);
       if (licence !== undefined) {
         card.append(
           el(
@@ -357,8 +378,45 @@ export class App {
         card.append(el('span', { class: 'err-text', role: 'alert' }, m.dbOwnRejected(state.ownError)));
       }
     }
+    // Said only once the service worker has reported a stored copy.
+    const offline = this.#offline.value;
+    if (offline.stored !== null) {
+      card.append(
+        offline.online
+          ? el('span', { class: 'offline-line', id: 'offline-status' }, icon('check'), m.offlineReady)
+          : el('span', { class: 'offline-line warn', id: 'offline-status' }, icon('could-not-check'), m.offlineNow),
+      );
+    }
     card.append(this.#ownDatabase());
     restoreFocus(card, focusKey);
+  }
+
+  // --- updates ------------------------------------------------------------------
+
+  #renderUpdateBar(): void {
+    const bar = this.#updateBar;
+    const m = t();
+    const { appUpdate, dbUpdate } = this.#offline.value;
+    const focusKey = focusKeyOf(document.activeElement);
+    replaceChildren(bar);
+    if (appUpdate) {
+      const button = el('button', { type: 'button', class: 'btn primary', id: 'app-update', 'data-focus': 'app-update' }, m.appUpdateApply);
+      button.addEventListener('click', () => {
+        button.disabled = true;
+        this.#onAppUpdate();
+      });
+      bar.append(el('p', {}, icon('download'), el('span', {}, m.appUpdateText), button));
+    }
+    if (dbUpdate !== null) {
+      const button = el('button', { type: 'button', class: 'btn', id: 'db-update', 'data-focus': 'db-update' }, m.dbUpdateApply);
+      button.addEventListener('click', () => {
+        this.#onDbUpdate();
+      });
+      const day = dbUpdate.generatedAt.slice(0, 10);
+      bar.append(el('p', {}, icon('database'), el('span', {}, m.dbUpdateText(day, dbUpdate.entries)), button));
+    }
+    bar.hidden = !appUpdate && dbUpdate === null;
+    restoreFocus(bar, focusKey);
   }
 
   #attribution(text: string, url: string): HTMLElement {

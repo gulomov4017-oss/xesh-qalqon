@@ -6,7 +6,7 @@
 // hostile response cannot make the worker buffer more than the manifest
 // announced.
 
-import { MAX_DB_BYTES } from '../core/engine';
+import { MAX_DB_BYTES } from '../core/limits';
 import { MAX_MANIFEST_BYTES, ManifestError, headerMismatch, parseManifest, type DbManifest } from './manifest';
 
 export type DbFetchError =
@@ -110,12 +110,21 @@ export interface FetchedDatabase {
   readonly bytes: Uint8Array<ArrayBuffer>;
 }
 
-export async function fetchDatabase(manifestUrl: URL, fetchFn: FetchLike): Promise<FetchedDatabase> {
+export interface FetchedManifest {
+  readonly manifest: DbManifest;
+  /** The manifest exactly as served (the service worker stores this text). */
+  readonly text: string;
+}
+
+/** Downloads and checks manifest.json. */
+export async function fetchManifest(manifestUrl: URL, fetchFn: FetchLike): Promise<FetchedManifest> {
   const manifestResponse = await get(fetchFn, manifestUrl, 'manifest_unavailable');
   const manifestBytes = await readBody(manifestResponse, MAX_MANIFEST_BYTES, 'manifest_invalid');
   let manifest: DbManifest;
+  let text: string;
   try {
-    const json: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes));
+    text = new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes);
+    const json: unknown = JSON.parse(text);
     manifest = parseManifest(json);
   } catch (error: unknown) {
     throw new DbFetchFailure('manifest_invalid', error instanceof ManifestError ? error.message : 'not JSON');
@@ -123,7 +132,11 @@ export async function fetchDatabase(manifestUrl: URL, fetchFn: FetchLike): Promi
   if (manifest.bytes > MAX_DB_BYTES) {
     throw new DbFetchFailure('too_large');
   }
+  return { manifest, text };
+}
 
+/** Downloads the file a checked manifest names, and checks its header against it. */
+export async function fetchDatabaseFile(manifestUrl: URL, manifest: DbManifest, fetchFn: FetchLike): Promise<Uint8Array<ArrayBuffer>> {
   // The file name passed FILE_NAME (no '/', no '..'), so this stays in the
   // manifest's directory.
   const fileUrl = new URL(manifest.file, manifestUrl);
@@ -136,5 +149,11 @@ export async function fetchDatabase(manifestUrl: URL, fetchFn: FetchLike): Promi
   if (mismatch !== null) {
     throw new DbFetchFailure('database_mismatch', mismatch);
   }
+  return bytes;
+}
+
+export async function fetchDatabase(manifestUrl: URL, fetchFn: FetchLike): Promise<FetchedDatabase> {
+  const { manifest } = await fetchManifest(manifestUrl, fetchFn);
+  const bytes = await fetchDatabaseFile(manifestUrl, manifest, fetchFn);
   return { manifest, bytes };
 }

@@ -14,6 +14,10 @@ export const ABC_SHA256 = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410f
 
 export const NBSP = '\u00a0';
 
+/** scripts/e2e-update-server.mjs: dist/ again, with a switch to a "next build". */
+export const UPDATE_PORT = 4175;
+export const UPDATE_ORIGIN = `http://127.0.0.1:${String(UPDATE_PORT)}`;
+
 export interface Watch {
   readonly dialogs: string[];
   readonly errors: string[];

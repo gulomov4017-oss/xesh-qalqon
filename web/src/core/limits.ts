@@ -10,3 +10,6 @@ export const HISTOGRAM_SLOTS = 9;
 export const MAX_DEMO_WORDS = 64;
 export const MAX_DEMO_WORD_BYTES = 64;
 export const MAX_COLLISION_BLOCKS = 16;
+
+/** Largest database file accepted (a 1.2M-entry database is ~43 MB). */
+export const MAX_DB_BYTES = 256 * 1024 * 1024;

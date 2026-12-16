@@ -337,6 +337,48 @@ svg.i {
   outline-offset: -2px;
 }
 
+/* update notices: above the page on every route */
+.update-bar {
+  padding: 10px 32px 0;
+}
+
+.update-bar p {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.update-bar p > svg.i {
+  color: var(--accent);
+}
+
+.update-bar p > span {
+  flex: 1 1 16rem;
+}
+
+.offline-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.offline-line svg.i {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+.offline-line.warn svg.i {
+  color: var(--err);
+}
+
 /* main grows, so the footer sits at the bottom of short pages */
 .content {
   min-width: 0;
@@ -1612,6 +1654,10 @@ ul.samples {
 
   .site-foot {
     padding: 12px 14px 18px;
+  }
+
+  .update-bar {
+    padding: 10px 14px 0;
   }
 
   .site-foot a {

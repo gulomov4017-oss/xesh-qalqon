@@ -1,6 +1,8 @@
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
+import { serviceWorker } from './build-plugins/service-worker.ts';
+
 // The Emscripten glue is built for both the worker (the site) and Node (the
 // unit tests), so it contains `await import("node:module")` on its Node-only
 // path. In the browser bundle that path never runs; this replaces the import
@@ -44,6 +46,15 @@ export default defineConfig({
     format: 'es',
     plugins: () => [nodeModuleStub],
   },
+  plugins: [
+    // dist/sw.js: offline copy of the site (docs/adr/0011). The harness page
+    // is a developer tool and is not stored; the database is stored by the
+    // service worker itself, checked against its manifest.
+    serviceWorker({
+      entry: 'src/sw/sw.ts',
+      exclude: (file) => file === 'harness.html' || file.startsWith('assets/harness-') || file.startsWith('db/'),
+    }),
+  ],
   test: {
     projects: [
       {

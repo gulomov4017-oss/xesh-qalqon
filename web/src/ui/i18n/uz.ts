@@ -348,7 +348,9 @@ export const uz = {
     'Fayllaringiz hech qayerga yuborilmaydi: xeshlash va qidiruv shu brauzerda bajariladi.',
     'Analitika, reklama va cookie yoʻq. Begona skript, shrift yoki CDN yoʻq.',
     'Sayt faqat oʻz fayllarini yuklaydi: sahifa, C++ dvigatel (WebAssembly) va baza.',
-    'Til va mavzu tanlovi shu qurilmaning localStorage xotirasida saqlanadi. Boshqa hech narsa saqlanmaydi.',
+    'Til va mavzu tanlovi shu qurilmaning localStorage xotirasida saqlanadi. Sayt internetsiz ham ishlashi uchun ' +
+      'brauzer sayt va bazaning nusxasini ham saqlaydi (hajmi «Baza» sahifasida). Fayllaringiz va natijalar ' +
+      'saqlanmaydi.',
     'MalwareBazaar va VirusTotal havolalari faqat siz bossangiz ochiladi. Ularga faqat xesh boradi, qaysi ' +
       'sahifadan kelganingiz (referrer) yuborilmaydi.',
     'JSON va CSV hisobotlar shu brauzerda yasaladi va faqat siz saqlasangiz saqlanadi.',
@@ -377,6 +379,15 @@ export const uz = {
   dataCode: 'Kod MIT litsenziyasi ostida.',
   sourceTitle: 'Ochiq kod',
   authorLabel: 'Muallif',
+
+  // --- phase 6: offline ---
+  offlineReady: 'Internetsiz ham ishlaydi',
+  offlineNow: 'Internet yoʻq: saqlangan nusxa ishlayapti',
+  appUpdateText: 'Saytning yangi versiyasi tayyor.',
+  appUpdateApply: 'Yangilash',
+  dbUpdateText: (day: string, entries: number) =>
+    `Bazaning yangi versiyasi yuklab olindi va tekshirildi: ${day}, ${n(entries)} ta xesh.`,
+  dbUpdateApply: 'Yangi bazaga oʻtish',
   authorTitle: 'Muallif',
   authorText: 'XeshQalqonni yaratgan va qoʻllab-quvvatlaydi:',
   authorGithubTitle: 'Muallifning GitHub sahifasi (yangi oynada)',

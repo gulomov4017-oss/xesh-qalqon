@@ -341,7 +341,9 @@ export const en: Catalog = {
     'Your files are not sent anywhere: hashing and lookup happen in this browser.',
     'No analytics, no ads, no cookies. No third-party scripts, fonts or CDNs.',
     'The site loads only its own files: the page, the C++ engine (WebAssembly) and the database.',
-    'Your language and theme choices are kept in this device’s localStorage. Nothing else is stored.',
+    'Your language and theme choices are kept in this device’s localStorage. So that the site works without ' +
+      'internet, the browser also keeps a copy of the site and of the database (its size is on the Database page). ' +
+      'Your files and results are not stored.',
     'MalwareBazaar and VirusTotal links open only when you click them. Only the hash goes to them; the page you ' +
       'came from (the referrer) is not sent.',
     'JSON and CSV reports are made in this browser and saved only if you save them.',
@@ -370,6 +372,14 @@ export const en: Catalog = {
   dataCode: 'The code is under the MIT licence.',
   sourceTitle: 'Open source',
   authorLabel: 'Author',
+
+  // --- phase 6: offline ---
+  offlineReady: 'Works without the internet',
+  offlineNow: 'No internet: using the saved copy',
+  appUpdateText: 'A new version of the site is ready.',
+  appUpdateApply: 'Update',
+  dbUpdateText: (day, entries) => `A newer database was downloaded and checked: ${day}, ${plural(entries, 'hash', 'hashes')}.`,
+  dbUpdateApply: 'Switch to the new database',
   authorTitle: 'Author',
   authorText: 'XeshQalqon is written and maintained by',
   authorGithubTitle: 'The author’s GitHub page (opens in a new tab)',

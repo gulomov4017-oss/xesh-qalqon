@@ -4,7 +4,7 @@
 // measured lookup time.
 
 import type { DbLoaded, LookupTiming, TableReport } from '../../scan/scan-client';
-import { LICENCE_FILES, type DbState, type DbStore } from '../db-state';
+import { licenceFiles, type DbState, type DbStore } from '../db-state';
 import { el, replaceChildren, type Child } from '../dom';
 import { formatBytes, formatFixed, formatInteger, isoDayFromUnix, type Lang } from '../format';
 import { currentLang, t } from '../i18n/i18n';
@@ -171,7 +171,7 @@ export class DatabasePage {
         ' · ',
         el('a', { href: `db/${shown.file}` }, shown.file),
       );
-      const licence = LICENCE_FILES[info.source];
+      const licence = licenceFiles(info.source);
       if (licence !== undefined) {
         files.append(' · ', el('a', { href: licence.notice }, m.dbNotice), ' · ', el('a', { href: licence.licence }, m.dbLicence));
       }

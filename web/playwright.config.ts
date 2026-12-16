@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { UPDATE_PORT } from './e2e/support';
+
 // No @types/node in this project: read the environment defensively.
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -21,14 +23,27 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',
+    // Tests that fake the network (page.route) need every request to reach
+    // the page; e2e/offline.spec.ts turns the service worker back on.
+    serviceWorkers: 'block',
   },
-  // The production build, as GitHub Pages will serve it.
-  webServer: {
-    command: `npx vite build && npx vite preview --host 127.0.0.1 --port ${port} --strictPort`,
-    url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: false,
-    timeout: 180_000,
-  },
+  webServer: [
+    // The production build, as GitHub Pages will serve it.
+    {
+      command: `npx vite build && npx vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+      url: `http://127.0.0.1:${port}`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    // The same dist/, plus a switch to a "next build" (e2e/offline.spec.ts).
+    // It reads files per request, so it may start before the build is done.
+    {
+      command: `node scripts/e2e-update-server.mjs ${String(UPDATE_PORT)}`,
+      url: `http://127.0.0.1:${String(UPDATE_PORT)}/__e2e/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+  ],
   projects: [
     {
       name: 'chromium',

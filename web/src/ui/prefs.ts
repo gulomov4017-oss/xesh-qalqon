@@ -8,6 +8,9 @@ export type Theme = 'dark' | 'light';
 export const THEME_KEY = 'xq-theme';
 export const LANG_KEY = 'xq-lang';
 
+/** Browser chrome colour per theme: the page background (--bg in app.css). */
+export const THEME_COLORS: Readonly<Record<Theme, string>> = { dark: '#0b0f14', light: '#f4f6f9' };
+
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;

@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "XeshQalqon",
+  "short_name": "XeshQalqon",
+  "description": "Fayllarning SHA-256 xeshini brauzerning oʻzida hisoblab, maʼlum zararli fayllar roʻyxatida qidiradi. Fayllar kompyuteringizdan chiqmaydi.",
+  "lang": "uz",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "categories": ["security", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -825,3 +825,228 @@ ekanini tekshiradi: o'zbekchada 6 ta cheklov bo'lsa, inglizchada ham 6 ta.
     bugun tree-shaking qutqaradi, lekin biz bunga tayanmaymiz: umumiy
     chegaralar `limits.ts` da turadi. `npm run size` esa asosiy JS'da WASM
     yuklovchisining belgilari yo'qligini har safar tekshiradi.
+
+## 6-bosqich: Mustahkamlash (oflayn, Trusted Types, o'lchovlar)
+
+### 1. Service worker: do'kon yonidagi ombor
+
+Mahalla do'konini tasavvur qiling. Yo'l ochiq bo'lsa, mol shahardan
+keladi. Yo'l yopilsa, do'konchi yonidagi omboridan sotadi. Service worker
+(SW) shu omborchi: sahifa bilan internet orasida turadi. U har bir
+so'rovni ko'radi va javobni o'z javonidan (Cache Storage) berishi mumkin.
+
+Bizning SW kichik va o'zimiz yozgan (`src/sw/sw.ts`). Workbox kabi tayyor
+kutubxonani qo'shmadik: loyiha qoidasi begona kodni imkon qadar kam
+olishni talab qiladi.
+
+Birinchi tashrifdan keyin SW saytning barcha fayllarini va tekshirilgan
+bazani saqlab qo'yadi. Internet o'chsa ham sahifa ochiladi, skanerlash
+ishlaydi. Yangi varaqda ham.
+
+### 2. Fayllar ro'yxati va versiya: ko'chish qutilari ro'yxati
+
+Ko'chayotganda har bir qutiga raqam yozib, ro'yxat tuzasiz. Bizning Vite
+plagini (`build-plugins/service-worker.ts`) ham build tugagach saytning
+barcha fayllari ro'yxatini tuzadi va uni `sw.js` ichiga yozadi.
+
+Versiya — butun ro'yxatning "barmoq izi": SW kodi va hamma fayllarning
+SHA-256 xeshidan olingan 16 belgi. Bitta harf o'zgarsa, versiya ham
+o'zgaradi. Brauzer `sw.js` o'zgarganini ko'rib, yangi versiyani o'rnatadi.
+
+### 3. Baza juftligi: avval mol, keyin narx yorlig'i
+
+Do'konda avval yangi mol javonga qo'yiladi, keyin yorliq almashtiriladi.
+Shunda xaridor javonda yo'q molning yorlig'ini hech qachon ko'rmaydi.
+
+Baza ham ikki qismdan iborat: `manifest.json` (yorliq) va
+`signatures.bin` (mol). Worker mos kelmaydigan juftlikni rad etadi, va
+unda sayt bazasiz qolardi. Shuning uchun SW (`src/sw/db-cache.ts`):
+
+1. yangi faylni yuklab, hajmini, sarlavhasini va butun SHA-256'ini
+   tekshiradi;
+2. faylni o'z xeshi yozilgan kalit ostida saqlaydi:
+   `signatures.bin?xq-sha256=…`;
+3. shundan keyingina manifestni bitta `put()` bilan almashtiradi. Bu —
+   almashtirish nuqtasi;
+4. eski faylni o'chiradi.
+
+Yuklash buzilsa yoki fayl mos kelmasa, eski juftlik joyida qoladi.
+Buzilgan baza ishlayotganining o'rnini hech qachon egallamaydi.
+
+### 4. Yangilanish taklif qilinadi, majburlanmaydi: telefon yangilanishi
+
+Telefon "Yangilanish tayyor. Hozir o'rnatilsinmi?" deb so'raydi va siz
+xabar yozib turganingizda o'zi qayta yonmaydi. Bizda ham shunday:
+
+- **Yangi baza.** SW uni fonda yuklab, tekshiradi va sahifaga xabar
+  beradi. Ekranning yuqorisida yozuv chiqadi: "Bazaning yangi versiyasi
+  yuklab olindi va tekshirildi: …" va "Yangi bazaga oʻtish" tugmasi.
+- **Saytning yangi versiyasi.** U o'rnatiladi, lekin kutib turadi.
+  "Saytning yangi versiyasi tayyor." va "Yangilash" tugmasi chiqadi.
+  Tugma bosilgandagina yangi versiya ishga tushadi va sahifa qayta
+  yuklanadi.
+
+Nega? Skanerlash o'rtasida sahifa o'zi qayta yuklansa, natijalar yo'qolardi.
+
+### 5. `Vary: Origin`: kutubxonachining ortiqcha sinchkovligi
+
+Kutubxonachi kitobni "qaysi eshikdan kirdingiz?" savoliga qarab bersa,
+boshqa eshikdan kirgan o'quvchi "bunday kitob yo'q" degan javob oladi.
+Vaholanki, kitob bitta.
+
+Server `Vary: Origin` sarlavhasini yuboradi: "javob so'rovdagi `Origin`
+ga qarab farq qilishi mumkin". Biz fayllarni `Origin` siz so'rov bilan
+saqlagandik. Sahifa esa modul skriptni `Origin` bilan so'raydi. Natijada
+kesh "bu boshqa so'rov" deb javob bermadi, va internetsiz sahifa
+skriptlarsiz qoldi.
+
+Yechim: `ignoreVary: true`. Bizning statik fayllarimiz hamma uchun bir
+xil. Bu xatoni internetsiz qayta yuklash e2e testi topdi. Onlayn holatda
+xato ko'rinmasdi, chunki fayl tarmoqdan kelib qolardi.
+
+### 6. Birinchi tashrif: bitta gazetani ikki marta sotib olmaslik
+
+Ikki kishi bir vaqtda kioskka borib, bir xil gazetani alohida sotib olsa,
+pul ikki marta ketadi. To'g'risi: biri sotib oladi, ikkinchisi "yangisi
+chiqdimi?" deb so'raydi va "yo'q, o'sha" (`304 Not Modified`) degan javob
+oladi.
+
+Avval SW sahifa bilan bir vaqtda ishga tushib, 11 MB lik bazani ikkinchi
+marta yuklardi. Buni kichik proksi bilan o'lchab ko'rdik. Endi sahifa SW
+ni bazani yuklab bo'lgandan keyin ro'yxatdan o'tkazadi. SW so'roviga
+brauzerning HTTP keshidan `304, 0 bayt` javobi keladi.
+
+Shaxsiy (incognito) oynada HTTP keshi xotirada turadi va 11 MB unga
+sig'maydi. U yerda fayl hali ham ikki marta yuklanishi mumkin. Bu
+hujjatda yozib qo'yilgan.
+
+### 7. Qayta yuklash qoidasi: qorovul almashinuvi
+
+Birinchi qoida: "sahifa ochilganda qorovul (controller) bo'lgan bo'lsa,
+qorovul almashganda qayta yuklan". Lekin birinchi tashrifda sahifa
+qorovulsiz ochiladi va qorovul keyin keladi. Bunday sahifa yangilanish
+tugmasi bosilganda hech narsa qilmasdi.
+
+Yangi qoida: "bir qorovul boshqasini almashtirsa, qayta yuklan". Birinchi
+qorovulning kelishi almashtirish emas, shuning uchun bu holatda qayta
+yuklanmaydi. Xatoni haqiqiy yangilanish e2e testi topdi.
+
+### 8. Trusted Types: bank faqat muhrlangan chekni qabul qiladi
+
+Kassir oddiy qog'ozga yozilgan chekni qabul qilmaydi, faqat bankning
+muhri bosilganini oladi. Muhr esa bitta va kassada turadi.
+
+CSP'ga ikki qoida qo'shdik:
+
+```
+require-trusted-types-for 'script'; trusted-types xq-script-url
+```
+
+Endi brauzer `innerHTML`, `insertAdjacentHTML`, `script.src`,
+`new Worker(url)` kabi joylarga oddiy satrni (string) qabul qilmaydi va
+`TypeError` beradi.
+
+- Bizda bitta "muhr" (siyosat) bor: `xq-script-url`. U faqat shu
+  saytning http(s) skript manzilini tasdiqlaydi.
+- HTML yasaydigan muhr umuman yo'q.
+- Ikkinchi `xq-script-url` yoki boshqa nomli muhr yasashga urinish ham
+  rad etiladi.
+
+Oldingi himoyalar (`textContent`, lint, CSP) kod ko'rib chiqishga
+tayanadi. Bu himoyani esa brauzerning o'zi qo'llaydi.
+
+### 9. Lug'atdagi "constructor": bo'sh daftar va tayyor lug'at
+
+Oddiy JavaScript obyekti bo'sh daftar emas, ichida tayyor so'zlari bor
+lug'at: `constructor`, `toString`, `__proto__`. Biz litsenziya faylini
+bazadagi manba nomi bo'yicha `LICENCE_FILES[info.source]` deb
+qidirardik. Manba nomi "constructor" bo'lsa, `undefined` o'rniga funksiya
+qaytardi.
+
+Endi bu `Map`, ya'ni haqiqatan bo'sh daftar: `licenceFiles()` va unit
+test.
+
+### 10. O'lchovlar: texnik ko'rik
+
+Mashina texnik ko'rikdan o'tganda raqamlar yoziladi, "yaxshi yuradi"
+deyilmaydi. Natijalar `docs/performance.md` da:
+
+| Maqsad | Natija |
+|---|---|
+| Baza yuklanishi < 2 s | 0,47–1,06 s (EMBER2024, 309 316 xesh, 11,2 MB); keyingi tashriflarda 0,38–0,40 s |
+| Qidiruv < 1 µs | brauzerda topilganda ~0,2 µs, topilmaganda ~80 ns |
+| Xeshlash tezligi | 88–95 MB/s (birinchi o'tish), 106–112 MB/s (keyingi o'tish) |
+| Boshlang'ich JS < 150 KB | 35,9 KB gzip |
+| Lighthouse | Performance 97–100, Accessibility 100, Best Practices 100 |
+
+5-bosqichdagi 84 ns kichik namuna baza (20 017 xesh) bilan o'lchangan
+edi. Bunday jadval protsessor keshiga sig'adi. EMBER2024 jadvali ancha
+katta, shuning uchun topilgan xesh uchun xotiraga ko'proq borishga to'g'ri
+keladi. Baribir maqsaddan (1 µs) 4–5 marta tez.
+
+SEO 91 chiqdi. Sabab: lokal server `robots.txt` o'rniga sahifaning
+o'zini qaytaradi. GitHub Pages'dagi loyiha sayti esa o'z `robots.txt`
+iga ega bo'lolmaydi, chunki u domen ildizida turadi.
+
+### 11. Testni sinash: signalizatsiyani tekshirish
+
+Signalizatsiya ishlashini bilish uchun eshikni ataylab ochib ko'rasiz.
+SW kodidan SHA-256 tekshiruvini vaqtincha olib tashladik. "Mos kelmagan
+fayl eski nusxani almashtirmaydi" testi yiqildi. Kod qaytarilgach, yana
+o'tdi. Demak test haqiqatan shu tekshiruvni qo'riqlaydi.
+
+### Himoya savollari (6-bosqich)
+
+41. **Service worker nima va u bizda nimani saqlaydi?**
+    Sahifa bilan tarmoq orasidagi skript. U so'rovlarga keshdan javob bera
+    oladi. U ikki keshni boshqaradi:
+    - `xq-shell-<versiya>`: sahifa, skriptlar, CSS, `.wasm`, ikonkalar;
+    - `xq-db`: bitta tekshirilgan baza juftligi.
+    `harness.html` va boshqa saytlarga tegmaydi.
+42. **Nega manifest va baza fayli bitta kalit ostida saqlanmaydi?**
+    Fayl kaliti uning SHA-256 xeshini o'z ichiga oladi. Avval fayl, keyin
+    manifest yoziladi. Manifest faqat u nomlagan fayl keshda bo'lsa
+    beriladi. Shuning uchun eski fayl yangi manifest bilan hech qachon
+    birga chiqmaydi.
+43. **Saytning yangi versiyasi qachon ishga tushadi?**
+    Foydalanuvchi "Yangilash" ni bosganda. SW o'rnatilishda
+    `skipWaiting()` chaqirmaydi. Tugma `xq-skip-waiting` xabarini
+    yuboradi. Bir controller boshqasini almashtirganda har bir ochiq
+    sahifa qayta yuklanadi va ikki build fayllari aralashmaydi.
+44. **Internetsiz qayta yuklash testida qanday xato topildi?**
+    Server `Vary: Origin` yuboradi. Modul skript so'rovida `Origin` bor,
+    saqlangan so'rovda esa yo'q edi. `cache.match` mos topmadi va
+    internetsiz skriptlar yuklanmadi. Yechim — `ignoreVary: true`.
+    Onlayn holatda xato yashirin edi, chunki fayl tarmoqdan kelardi.
+45. **Birinchi tashrifda baza nega ikki marta yuklanardi va bu qanday tuzatildi?**
+    SW sahifa bilan bir vaqtda o'rnatilib, bazani o'zi ham yuklardi. Endi
+    SW sahifa bazani yuklab bo'lgach ro'yxatdan o'tadi. Uning so'roviga
+    HTTP keshdan `304` keladi (o'lchandi: 0 bayt).
+46. **Trusted Types CSP'dan nimasi bilan farq qiladi?**
+    CSP qaysi manzildan kod yuklash mumkinligini cheklaydi. Trusted Types
+    esa DOM'dagi xavfli joylarga (`innerHTML`, `script.src`,
+    `new Worker`) oddiy satr berishni taqiqlaydi. Bizda faqat bitta
+    siyosat bor va u faqat shu saytning skript manzillarini tasdiqlaydi.
+    HTML yasaydigan siyosat yo'q.
+47. **Nega e2e testda `eval` ni sinamadik?**
+    Playwright `page.evaluate` orqali yuborgan kod DevTools kodi
+    hisoblanadi va sahifaning CSP'si unga qo'llanmaydi. Shuning uchun
+    `eval` "ruxsat" bo'lib ko'rinardi. Uning o'rniga
+    `test/unit/csp.test.ts` CSP matnini tekshiradi: `'unsafe-eval'` yo'q,
+    inline skript va uslub yo'q.
+48. **Nega worker `?worker&url` orqali yaratiladi?**
+    Vite workerni faqat `new Worker(new URL('…', import.meta.url))`
+    shaklida taniydi. Uni siyosat chaqiruviga o'rasak, Vite uni
+    tanimaydi. `?worker&url` build qilingan worker manzilini beradi, biz
+    esa uni `trustedScriptUrl` orqali o'tkazamiz.
+49. **`LICENCE_FILES[info.source]` da qanday xavf bor edi?**
+    Manba nomi bazadan keladi, ya'ni ishonchsiz. Oddiy obyektda
+    `constructor`, `toString`, `__proto__` kabi meros kalitlar bor, va
+    `"constructor"` funksiya qaytarardi. `Map` da bunday kalitlar yo'q.
+50. **Brauzer SW'ning yangi versiyasini qanday biladi va buni qanday sinadik?**
+    `updateViaCache: 'none'` bilan brauzer `sw.js` ni HTTP keshni
+    chetlab tekshiradi. Bayt o'zgarsa, yangi SW o'rnatiladi. Playwright
+    bu tekshiruvni ushlay olmaydi, shuning uchun kichik test serveri
+    (`scripts/e2e-update-server.mjs`) buyruq bilan `sw.js` versiyasini
+    almashtiradi. Test esa panel → tugma → qayta yuklanish → eski kesh
+    o'chirilishini tekshiradi.

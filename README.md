@@ -5,10 +5,11 @@ the site computes each file's SHA-256 locally and looks it up in a database of
 known-malicious hashes. Files never leave your computer: hashing and lookup run
 entirely in your browser, in our own C++ engine compiled to WebAssembly.
 
-> Status: **work in progress — phase 5 of 7 (explanatory pages)**. All six
-> pages work, in Uzbek and English: Scanner, Hash lookup, Database, How it
-> works, Lab, and About & limitations. Offline support comes in phase 6;
-> full documentation, screenshots and an Uzbek README in phase 7.
+> Status: **work in progress — phase 6 of 7 (hardening)**. All six pages
+> work, in Uzbek and English: Scanner, Hash lookup, Database, How it works,
+> Lab, and About & limitations. After one visit the site works offline,
+> database included. Full documentation, screenshots and an Uzbek README
+> come in phase 7.
 
 ## What exists now
 
@@ -39,6 +40,15 @@ is built to WebAssembly and runs only inside a Web Worker.
 - `src/workers/` — the scan worker.
 - `src/db/` — downloads `manifest.json` and the database it names (same
   origin only) and checks that they match before loading.
+- `src/sw/` — the service worker, built by our own Vite plugin
+  (`build-plugins/service-worker.ts`) into `dist/sw.js`. After one visit
+  the site works offline, with the last checked database. A new database
+  or a new version of the site is offered, never forced
+  ([ADR 0011](docs/adr/0011-offline-service-worker.md)).
+- `src/security/` — the one Trusted Types policy. The page's CSP requires
+  Trusted Types, so the browser itself refuses HTML strings and any
+  script URL that is not this site's
+  ([ADR 0012](docs/adr/0012-trusted-types.md)).
 - `src/ui/` — the interface (no framework), in Uzbek and English, with
   dark and light themes. Every untrusted name reaches the page as text
   only, through one DOM helper
@@ -61,7 +71,9 @@ data, MalwareBazaar export, EMBER2024 files → `signatures.bin` +
 `deploy/db-release.json` — size and SHA-256 of every database file the
 deploy downloads from the `db-ember2024` release.
 
-Design decisions: [docs/adr/](docs/adr/).
+Design decisions: [docs/adr/](docs/adr/). Measurements (database load,
+lookup time, hashing speed, bundle size, Lighthouse):
+[docs/performance.md](docs/performance.md).
 
 ## Build and test
 

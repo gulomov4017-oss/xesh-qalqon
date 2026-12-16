@@ -18,10 +18,24 @@ export type DbState =
 
 export type DbStore = Store<DbState>;
 
+export interface LicenceFiles {
+  readonly notice: string;
+  readonly licence: string;
+}
+
 /** Licence files published next to a database, by source (deploy/db-release.json). */
-export const LICENCE_FILES: Readonly<Partial<Record<string, { readonly notice: string; readonly licence: string }>>> = {
-  EMBER2024: { notice: 'db/NOTICE.txt', licence: 'db/LICENSE-EMBER2024.txt' },
-};
+const LICENCE_FILES: ReadonlyMap<string, LicenceFiles> = new Map([
+  ['EMBER2024', { notice: 'db/NOTICE.txt', licence: 'db/LICENSE-EMBER2024.txt' }],
+]);
+
+/**
+ * The licence files for a database's source. The source is text from the
+ * database file, so it is looked up in a Map: as an object key, a source
+ * named "constructor" or "__proto__" would find Object's own members.
+ */
+export function licenceFiles(source: string): LicenceFiles | undefined {
+  return LICENCE_FILES.get(source);
+}
 
 export function createDbStore(): DbStore {
   return new Store<DbState>({ kind: 'loading' });

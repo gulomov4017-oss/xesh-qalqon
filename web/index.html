@@ -6,7 +6,7 @@
          frame-ancestors, report-uri and sandbox do not work in <meta>. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types xq-script-url"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -15,7 +15,12 @@
       name="description"
       content="XeshQalqon: fayllaringiz SHA-256 xeshini brauzerning oʻzida hisoblab, maʼlum zararli fayllar roʻyxatida qidiradi. Fayllar kompyuteringizdan chiqmaydi."
     />
+    <meta name="theme-color" content="#0b0f14" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- Installable app (docs/adr/0011). Same origin, so no credentials are
+         involved; manifest-src 'self' in the policy above allows it. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Linked (not imported from JS) so that no <style> element is ever
          injected: the policy allows style sheets from this site only. -->
     <link rel="stylesheet" href="/src/styles/app.css" />

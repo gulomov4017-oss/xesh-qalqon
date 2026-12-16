@@ -7,6 +7,7 @@ import createXqCore from './generated/xq-core.mjs';
 import {
   HISTOGRAM_SLOTS,
   MAX_COLLISION_BLOCKS,
+  MAX_DB_BYTES,
   MAX_DEMO_WORD_BYTES,
   MAX_DEMO_WORDS,
   TRACE_CHAIN_LIMIT,
@@ -23,8 +24,6 @@ import type {
 /** Must equal kEngineAbiVersion in core/bindings/xq_bindings.cpp. */
 export const ENGINE_ABI_VERSION = 2;
 
-/** Largest database file accepted (a 1.2M-entry database is ~43 MB). */
-export const MAX_DB_BYTES = 256 * 1024 * 1024;
 
 export class EngineError extends Error {
   readonly code: string;
@@ -91,7 +90,7 @@ export interface HashTrace {
   readonly result: LookupResult;
 }
 
-export { HISTOGRAM_SLOTS, MAX_COLLISION_BLOCKS, MAX_DEMO_WORD_BYTES, MAX_DEMO_WORDS, TRACE_CHAIN_LIMIT };
+export { HISTOGRAM_SLOTS, MAX_COLLISION_BLOCKS, MAX_DB_BYTES, MAX_DEMO_WORD_BYTES, MAX_DEMO_WORDS, TRACE_CHAIN_LIMIT };
 
 export interface DatabaseInfo {
   readonly formatVersion: number;
