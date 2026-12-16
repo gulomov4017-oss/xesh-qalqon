@@ -8,7 +8,7 @@ import { en } from '../../src/ui/i18n/en';
 import { catalog, reasonLabel, statusLabel, type Catalog } from '../../src/ui/i18n/i18n';
 import { uz } from '../../src/ui/i18n/uz';
 
-type Entry = string | ((...args: unknown[]) => string);
+type Entry = string | readonly string[] | ((...args: unknown[]) => string);
 
 /** Sample arguments: a date for text parameters, a count for number ones. */
 const SAMPLE_TEXT = new Set(['pageTitle', 'dbSource', 'dbSnapshot', 'dbBuilt', 'dbReason', 'dbOwnRejected', 'progressCurrent',
@@ -20,6 +20,8 @@ function texts(messages: Catalog): Map<string, string[]> {
   for (const [key, value] of Object.entries(messages) as [string, Entry][]) {
     if (typeof value === 'string') {
       out.set(key, [value]);
+    } else if (typeof value !== 'function') {
+      out.set(key, [...value]);
     } else {
       const sample = SAMPLE_TEXT.has(key) ? '2024-12-14' : 1234;
       out.set(key, [value(...Array.from({ length: value.length }, () => sample))]);
@@ -37,6 +39,12 @@ describe('catalogues', () => {
       expect(typeof b, key).toBe(typeof a);
       if (typeof a === 'function' && typeof b === 'function') {
         expect(b.length, key).toBe(a.length);
+      }
+      // Lists (limitations, privacy, steps) must say the same number of things.
+      expect(Array.isArray(b), key).toBe(Array.isArray(a));
+      if (Array.isArray(a) && Array.isArray(b)) {
+        expect(b.length, key).toBe(a.length);
+        expect(a.length, key).toBeGreaterThan(0);
       }
     }
   });

@@ -18,6 +18,11 @@ export type DbState =
 
 export type DbStore = Store<DbState>;
 
+/** Licence files published next to a database, by source (deploy/db-release.json). */
+export const LICENCE_FILES: Readonly<Partial<Record<string, { readonly notice: string; readonly licence: string }>>> = {
+  EMBER2024: { notice: 'db/NOTICE.txt', licence: 'db/LICENSE-EMBER2024.txt' },
+};
+
 export function createDbStore(): DbStore {
   return new Store<DbState>({ kind: 'loading' });
 }

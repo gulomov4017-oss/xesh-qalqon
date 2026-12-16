@@ -105,6 +105,12 @@ public:
     // O(n + m): walks every chain.
     TableStats stats() const;
 
+    // How many buckets hold a chain of length 0, 1, ..., slots-2; the last
+    // slot counts every chain of length slots-1 or more. With random keys
+    // this follows the Poisson distribution m * e^-alpha * alpha^k / k!
+    // (the Database page shows both). O(n + m). Empty when slots == 0.
+    std::vector<std::size_t> chain_histogram(std::size_t slots) const;
+
 private:
     void grow();
     void rebuild(std::uint32_t new_bucket_count);

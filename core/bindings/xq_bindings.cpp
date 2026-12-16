@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "xq/digest.h"
+#include "xq/lab.h"
 #include "xq/sha256.h"
 #include "xq/signature_db.h"
 #include "xq/signature_table.h"
@@ -32,7 +33,8 @@ namespace {
 
 using emscripten::val;
 
-constexpr std::uint32_t kEngineAbiVersion = 1;
+// 2: lab functions, chain histogram, bucket count (phase 5).
+constexpr std::uint32_t kEngineAbiVersion = 2;
 
 // Upper bound for one hashing chunk. The worker uses 4 MiB; anything far
 // above that is a caller bug, and refusing it keeps a bad call from asking
@@ -95,11 +97,51 @@ struct JsMatch {
     std::uint32_t first_seen_day = xq::kUnknownDay;  // days since 1970-01-01, 0xFFFF = unknown
 };
 
+struct JsSpread {
+    double keys = 0;
+    double buckets = 0;
+    double used_buckets = 0;
+    double longest_chain = 0;
+    double total_comparisons = 0;  // exact up to 2^53; at most 2^16 * (2^16 + 1) / 2 here
+};
+
+struct JsHashDos {
+    std::uint32_t blocks = 0;
+    std::uint32_t buckets = 0;
+    std::string shared_hash;  // decimal: a uint64 does not fit a JS number exactly
+    JsSpread polynomial;
+    JsSpread digest;
+};
+
 struct JsLookupTiming {
     double hit_ns = 0;   // average time to find a key that is present
     double miss_ns = 0;  // average time to find that a key is absent
     double iterations = 0;
 };
+
+JsTableStats to_js(const xq::TableStats& s) {
+    JsTableStats out;
+    out.entries = static_cast<double>(s.entries);
+    out.buckets = static_cast<double>(s.buckets);
+    out.empty_buckets = static_cast<double>(s.empty_buckets);
+    out.longest_chain = static_cast<double>(s.longest_chain);
+    out.average_chain = s.average_chain;
+    out.load_factor = s.load_factor;
+    out.average_probes = s.average_probes;
+    out.rehash_count = static_cast<double>(s.rehash_count);
+    out.memory_bytes = static_cast<double>(s.memory_bytes);
+    return out;
+}
+
+JsSpread to_js(const xq::lab::Spread& s) {
+    JsSpread out;
+    out.keys = static_cast<double>(s.keys);
+    out.buckets = static_cast<double>(s.buckets);
+    out.used_buckets = static_cast<double>(s.used_buckets);
+    out.longest_chain = static_cast<double>(s.longest_chain);
+    out.total_comparisons = static_cast<double>(s.total_comparisons);
+    return out;
+}
 
 // ---- Hasher ---------------------------------------------------------------
 
@@ -195,21 +237,20 @@ public:
         return out;
     }
 
-    JsTableStats stats() const {
-        JsTableStats out;
+    JsTableStats stats() const { return db_ ? to_js(db_->table().stats()) : JsTableStats{}; }
+
+    // Number of buckets, 0 when nothing is loaded. O(1), unlike stats().
+    std::uint32_t bucket_count() const { return db_ ? db_->table().bucket_count() : 0; }
+
+    // Buckets per chain length 0 .. slots-2, the last slot ">= slots-1".
+    val chain_histogram(std::uint32_t slots) const {
+        val out = val::array();
         if (!db_) {
             return out;
         }
-        const xq::TableStats s = db_->table().stats();
-        out.entries = static_cast<double>(s.entries);
-        out.buckets = static_cast<double>(s.buckets);
-        out.empty_buckets = static_cast<double>(s.empty_buckets);
-        out.longest_chain = static_cast<double>(s.longest_chain);
-        out.average_chain = s.average_chain;
-        out.load_factor = s.load_factor;
-        out.average_probes = s.average_probes;
-        out.rehash_count = static_cast<double>(s.rehash_count);
-        out.memory_bytes = static_cast<double>(s.memory_bytes);
+        for (std::size_t count : db_->table().chain_histogram(std::min<std::uint32_t>(slots, 64))) {
+            out.call<void>("push", static_cast<double>(count));
+        }
         return out;
     }
 
@@ -309,6 +350,75 @@ private:
     mutable volatile std::size_t sink_ = 0;
 };
 
+// ---- Lab ("How it works" and "Lab" pages) -----------------------------------
+
+// The table's 64-bit bucket key of a hex digest, in decimal ("" if invalid).
+std::string bucket_key_decimal(const std::string& hex) {
+    const std::optional<xq::Digest> key = xq::parse_hex(hex);
+    return key ? std::to_string(xq::SignatureTable::bucket_key(*key)) : std::string();
+}
+
+std::string polynomial_hash(const std::string& text) { return std::to_string(xq::lab::polynomial_hash(text)); }
+
+// The first `limit` colliding strings (all 2^blocks of them share one hash).
+val colliding_strings(std::uint32_t blocks, std::uint32_t limit) {
+    val out = val::array();
+    std::uint32_t emitted = 0;
+    for (const std::string& s : xq::lab::colliding_strings(blocks)) {
+        if (emitted == limit) {
+            break;
+        }
+        out.call<void>("push", s);
+        ++emitted;
+    }
+    return out;
+}
+
+JsHashDos hash_dos(std::uint32_t blocks) {
+    const xq::lab::HashDosResult r = xq::lab::hash_dos(blocks);
+    JsHashDos out;
+    out.blocks = r.blocks;
+    out.buckets = r.buckets;
+    out.shared_hash = std::to_string(r.shared_hash);
+    out.polynomial = to_js(r.polynomial);
+    out.digest = to_js(r.digest);
+    return out;
+}
+
+// `words` is a JS array of strings (checked by the TypeScript wrapper).
+// Returns { buckets, steps: [...], chains: [[word index, ...] per bucket], stats }.
+val demo_table(val words, std::uint32_t initial_buckets) {
+    const std::vector<std::string> list = emscripten::vecFromJSArray<std::string>(words);
+    const xq::lab::Demo demo = xq::lab::build_demo(list, initial_buckets);
+
+    val steps = val::array();
+    for (const xq::lab::DemoStep& step : demo.steps) {
+        val item = val::object();
+        item.set("word", static_cast<double>(step.word));
+        item.set("sha256", xq::to_hex(step.digest));
+        item.set("bucketKey", std::to_string(xq::SignatureTable::bucket_key(step.digest)));
+        item.set("buckets", step.buckets);
+        item.set("bucket", step.bucket);
+        item.set("duplicate", step.duplicate);
+        item.set("grewTo", step.grew_to);
+        steps.call<void>("push", item);
+    }
+    val chains = val::array();
+    for (std::uint32_t b = 0; b < demo.table.bucket_count(); ++b) {
+        val chain = val::array();
+        for (std::uint32_t entry : demo.table.chain(b)) {
+            chain.call<void>("push", static_cast<double>(demo.entry_word.at(entry)));
+        }
+        chains.call<void>("push", chain);
+    }
+    val out = val::object();
+    out.set("buckets", demo.table.bucket_count());
+    out.set("steps", steps);
+    out.set("chains", chains);
+    out.set("stats", to_js(demo.table.stats()));
+    return out;
+}
+
 std::uint32_t engine_abi_version() { return kEngineAbiVersion; }
 std::uint32_t db_format_version() { return xq::dbformat::kVersion; }
 std::uint32_t max_chunk_bytes() { return kMaxChunkBytes; }
@@ -350,6 +460,26 @@ EMSCRIPTEN_BINDINGS(xq_core) {
         .field("family", &JsMatch::family)
         .field("firstSeenDay", &JsMatch::first_seen_day);
 
+    value_object<JsSpread>("Spread")
+        .field("keys", &JsSpread::keys)
+        .field("buckets", &JsSpread::buckets)
+        .field("usedBuckets", &JsSpread::used_buckets)
+        .field("longestChain", &JsSpread::longest_chain)
+        .field("totalComparisons", &JsSpread::total_comparisons);
+
+    value_object<JsHashDos>("HashDos")
+        .field("blocks", &JsHashDos::blocks)
+        .field("buckets", &JsHashDos::buckets)
+        .field("sharedHash", &JsHashDos::shared_hash)
+        .field("polynomial", &JsHashDos::polynomial)
+        .field("digest", &JsHashDos::digest);
+
+    function("bucketKeyDecimal", &bucket_key_decimal);
+    function("polynomialHash", &polynomial_hash);
+    function("collidingStrings", &colliding_strings);
+    function("hashDos", &hash_dos);
+    function("demoTable", &demo_table);
+
     value_object<JsLookupTiming>("LookupTiming")
         .field("hitNs", &JsLookupTiming::hit_ns)
         .field("missNs", &JsLookupTiming::miss_ns)
@@ -371,6 +501,8 @@ EMSCRIPTEN_BINDINGS(xq_core) {
         .function("loaded", &Database::loaded)
         .function("info", &Database::info)
         .function("stats", &Database::stats)
+        .function("bucketCount", &Database::bucket_count)
+        .function("chainHistogram", &Database::chain_histogram)
         .function("lookupHex", &Database::lookup_hex)
         .function("bucketOfHex", &Database::bucket_of_hex)
         .function("chainHex", &Database::chain_hex)

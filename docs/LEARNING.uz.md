@@ -631,3 +631,197 @@ yangi sayt uchun).
     Yo'q. Marshrut `#` dan keyin o'zgaradi, sahifa qayta yuklanmaydi.
     Natijalar `ScanSession` da, qidiruv natijalari esa modul holatida
     turadi. E2E test sahifalar orasida borib kelib tekshiradi.
+
+## 5-bosqich: Tushuntiruvchi sahifalar (Baza, Qanday ishlaydi, Laboratoriya, Haqida)
+
+### 1. Chelak, zanjir va α: pochtadagi abonent qutilari
+
+Pochtada har bir abonentning raqamli qutisi bor. Xat kelganda pochtachi
+raqamga qarab uni bitta qutiga soladi va hamma qutini titkilamaydi. Xesh
+jadval ham shunday ishlaydi. SHA-256 ning birinchi 8 bayti son sifatida
+olinadi, chelaklar soniga bo'linadi va qoldiq chelak raqami bo'ladi. Bitta
+qutiga tushgan xatlar ustma-ust turadi: bu zanjir.
+
+α (yuklanish koeffitsiyenti) = xatlar soni / qutilar soni. EMBER2024
+bazasida 309 316 ta xesh va 309 317 ta chelak bor, demak α = 1,000. "Baza"
+sahifasidagi raqamlar chizilgan rasm emas: ular hozir brauzerda ishlayotgan
+C++ jadvaldan olingan.
+
+### 2. Puasson taqsimoti: plitkalarga tushgan yomg'ir tomchilari
+
+Yomg'ir tasodifiy yog'sa, ba'zi plitkalarga tomchi tushmaydi, ba'zilariga
+bitta, ba'zilariga ikkita tushadi. Nechta plitkaga k ta tomchi tushishini
+formula oldindan aytib beradi: m · e^(−α) · αᵏ / k!. Xesh yaxshi bo'lsa,
+chelaklar ham xuddi shunday to'ladi.
+
+"Zanjir uzunliklari" jadvalida ikki ustun bor: haqiqiy son (C++ hisoblagan
+`chain_histogram`) va nazariya (formula). Ular deyarli bir xil chiqadi:
+113 821 ga qarshi 113 792. Demak SHA-256 ning boshi chelaklarni tekis
+to'ldiradi. Shu sababli o'rtacha qidiruv 1 + α/2 ≈ 1,5 taqqoslash bo'ladi.
+
+### 3. Rehash: mehmon ko'paysa, kattaroq zal
+
+To'yga necha kishi kelishi oldindan ma'lum bo'lsa, zal bir marta, kerakli
+kattalikda olinadi. Baza yuklovchisi ham shunday qiladi: fayl sarlavhasida
+yozuvlar soni bor, shuning uchun jadval bir marta tayyorlanadi va
+"Rehash soni" 0 bo'ladi.
+
+"Qanday ishlaydi" sahifasidagi telefon daftari esa 7 ta chelakdan
+boshlanadi. 8-ism kelganda α birdan oshadi. Jadval 2·7+1 = 15 dan katta
+yoki teng birinchi tub songa, ya'ni 17 ga o'sadi va hamma yozuvni qaytadan
+joylaydi. Bu xuddi mehmonlar ko'payganda hammani kattaroq zalga
+ko'chirishga o'xshaydi. Daftardagi jadval ham haqiqiy C++ `SignatureTable`
+(`build_demo`).
+
+### 4. Ko'chki effekti: barmoq izidagi bitta chiziq
+
+Barmoq izida bitta chiziq boshqacha bo'lsa, u endi boshqa odamning izi.
+SHA-256 da esa bundan ham kuchliroq: bitta bayt o'zgarsa, 256 bitning
+taxminan yarmi (~128 tasi) o'zgaradi. Laboratoriyada "XeshQalqon" va
+"XeshQalqom" ni solishtirsangiz, 64 belgidan 60 dan ortig'i farq qiladi.
+
+Bu skaner uchun cheklov hamdir. Zararli faylga bitta bayt qo'shilsa yoki
+o'zgartirilsa, u ro'yxatda topilmaydi. Shuning uchun natija hech qachon
+"xavfsiz" demaydi.
+
+### 5. Xotiradagi nusxa: sahifalar ro'yxati, kitob emas
+
+Kitobning bitta harfini o'zgartirib ko'rish uchun butun kitobni qayta
+yozish shart emas. "1–17-betlar, keyin mana bu yangi varaq, keyin 19-betdan
+oxirigacha" degan ro'yxat yetarli. `new Blob([file.slice(0, i), byte,
+file.slice(i + 1)])` ham aynan shunday ro'yxat. U asl faylga havola
+qiladi, faqat bitta yangi bayt xotirada turadi. Shu sababli 4 GB fayl bilan
+ham xotira to'lmaydi, asl fayl esa o'zgarmaydi va hech qayerga ketmaydi.
+
+### 6. HashDoS: hamma xaridorni bitta kassaga yuborish
+
+XeshJadval `h = h·31 + c` formulasidan foydalanardi:
+
+- "Aa": 65·31 + 97 = 2112.
+- "BB": 66·31 + 66 = 2112.
+
+Bundan tashqari, h(XY) = h(X)·31^|Y| + h(Y). Demak "Aa" va "BB"
+bo'laklaridan tuzilgan har qanday satrning xeshi bir xil. 12 bo'lakdan
+2¹² = 4096 ta satr chiqadi va hammasi bitta chelakka tushadi.
+
+Bu supermarketda 4096 xaridorni bitta kassaga yuborishga o'xshaydi: qolgan
+kassalar bo'sh turadi, navbat esa cho'ziladi. Laboratoriyadagi jadval
+farqni ko'rsatadi:
+
+- polinom xesh bilan eng uzun zanjir 4096, taqqoslashlar 8 390 656 ta;
+- SHA-256 kaliti bilan eng uzun zanjir 6 ga yaqin, taqqoslashlar ~6 000.
+
+Ish taxminan 1 370 marta ko'p.
+
+### 7. Maxfiy tuz (SipHash): kassani qur'a bilan tanlash
+
+Hujumchi kalitlarni o'zi yubora oladigan dasturlar (masalan, veb-server)
+xeshga tasodifiy maxfiy "tuz" qo'shadi. SipHash shunday ishlaydi. Bu kassa
+raqamini har kuni yashirin qur'a bilan tanlashga o'xshaydi: hujumchi
+hammani bitta kassaga yo'naltira olmaydi.
+
+Bizning jadvalda bunga ehtiyoj yo'q. Kalitlarni hujumchi emas, biz
+qo'shamiz (tekshirilgan ma'lumotlar to'plamidan). Laboratoriyadagi halol
+izoh ham shuni aytadi: SHA-256 ham ochiq algoritm, uni "himoya" deb
+oshirib aytmaymiz.
+
+### 8. EICAR: o't o'chirish mashqidagi soxta tutun
+
+Mashqda haqiqiy olov yoqilmaydi: zararsiz tutun signalizatsiya ishlashini
+tekshiradi. EICAR fayli ham shunday. U zararsiz, lekin antiviruslar uni
+ataylab "zararli" deb taniydi.
+
+Biz uni saytga qo'ymaymiz, aks holda antivirus saytning o'zini bloklashi
+mumkin. Laboratoriyada faqat quyidagilar bor:
+
+- eicar.org dagi rasmiy sahifaga havola;
+- kutilgan SHA-256;
+- yuklangan bazada shu xesh bor-yo'qligini jonli tekshirish.
+
+### 9. Chamadon qoidasi: `limits.ts`
+
+Bitta paypoq uchun butun shkafni chamadonga solmaymiz. Asosiy sahifa
+`engine.ts` dan dvigatelni ishga tushiradigan biror narsani (masalan,
+`loadEngine`) import qilsa, WASM yuklovchi kodi birinchi yuklanishga
+qo'shilib qoladi. Sinab ko'rdik: asosiy JS 31,8 KB dan 43,1 KB gzip'ga
+o'sdi.
+
+Oddiy konstanta bugun bunday qilmaydi: bundler ishlatilmagan kodni
+tashlab yuboradi (tree-shaking). Lekin biz bunga tayanmaymiz. Umumiy
+chegaralar (64 ta ism, 16 bo'lak va hokazo) hech narsa import qilmaydigan
+kichik `limits.ts` faylida turadi.
+
+Har bir build'dan keyin `npm run size` ikki narsani tekshiradi:
+
+- asosiy JS'da `WebAssembly.instantiate` va `xq-core` yo'q;
+- worker'da bu belgilar bor. Aks holda tekshiruv yo'q narsani qidirib,
+  doim "toza" deb aytgan bo'lardi.
+
+`createXqCore` nomi belgi bo'la olmaydi, chunki minifikatsiya uni qayta
+nomlaydi. Bu tekshiruvning o'zi ham sinaldi: `loadEngine` ataylab asosiy
+sahifaga import qilinganda u yiqildi.
+
+### 10. Nanosekundni o'lchash: start chizig'idan sekundomer
+
+Yuguruvchining tezligini o'lchaganda, uning stadionga yetib kelish vaqti
+hisobga olinmaydi. Qidiruv tezligi ham WASM ichida o'lchanadi: million
+marta tasodifiy xesh qidiriladi, JavaScript chaqiruvi va xabar yuborish
+vaqti kirmaydi. Ishlab chiqish noutbukida natija topilganda 84 ns,
+topilmaganda 60 ns chiqdi; maqsad 1 µs dan kam edi.
+
+### 11. Ro'yxatli lug'at: bandlar soni teng
+
+Cheklovlar, maxfiylik va EICAR qadamlari endi lug'atda ro'yxat
+(`readonly string[]`) bo'lib turadi. `Catalog` turi inglizchada ham ro'yxat
+bo'lishini talab qiladi. Unit test esa ikki tildagi bandlar soni teng
+ekanini tekshiradi: o'zbekchada 6 ta cheklov bo'lsa, inglizchada ham 6 ta.
+
+### Himoya savollari (5-bosqich)
+
+32. **"Baza" sahifasida α = 1,000 va "Rehash soni" 0. Bu nimani anglatadi?**
+    Yozuvlar soni chelaklar soniga teng. Yuklovchi yozuvlar sonini fayl
+    sarlavhasidan oldindan biladi va jadvalni bir martada yetarli
+    kattalikda yasaydi, shuning uchun qayta joylash kerak bo'lmaydi. Rehash
+    qanday bo'lishini telefon daftari ko'rsatadi: 7 → 17.
+33. **"Nazariya" ustuni qayerdan keladi va nega haqiqiy son bilan deyarli bir xil?**
+    U Puasson formulasi m·e^(−α)·αᵏ/k! bo'yicha JavaScript'da hisoblanadi.
+    Haqiqiy son C++ `chain_histogram` dan keladi. Ular bir xil chiqishi
+    SHA-256 ning boshi chelaklarni tasodifiydek tekis taqsimlashini
+    ko'rsatadi. E2E test histogrammadagi chelaklar yig'indisi m ga teng
+    ekanini tekshiradi.
+34. **Bitta bayt o'zgarsa, nega ~128 bit farq qiladi va bu nega cheklov?**
+    SHA-256 ko'chki effektiga ega: har bir kirish biti natijadagi hamma
+    bitlarga ta'sir qiladi. Shu sababli o'zgartirilgan zararli nusxa
+    ro'yxatda topilmaydi. Laboratoriyada sintetik fayl asli "Maʼlum
+    zararli", bitta bayti o'zgargan nusxasi esa "Zararlilar roʻyxatida
+    yoʻq" chiqadi.
+35. **"Aa" va "BB" nega to'qnashadi va nega hamma birikmalar ham to'qnashadi?**
+    65·31 + 97 = 66·31 + 66 = 2112. h(XY) = h(X)·31^|Y| + h(Y) bo'lgani
+    uchun, bir xil uzunlikdagi bo'laklar xeshi teng bo'lsa, ularning
+    birikmalari xeshi ham teng. C++ testi 12 bo'lakda polinom xesh bilan
+    eng uzun zanjir 4096, SHA-256 kaliti bilan esa ≤ 8 ekanini tekshiradi.
+36. **Nega laboratoriya va daftar JavaScript'da emas, C++da?**
+    Loyiha qoidasi bor: xesh va jadval bizning C++ kodimiz. Sahifa
+    dvigatelning modelini emas, dvigatelning o'zini ko'rsatishi kerak.
+    JS faqat taqqoslash formulalarini (Puasson, 1 + α/2), farq qiluvchi
+    bitlar sonini va formatlashni hisoblaydi (ADR 0010).
+37. **Laboratoriyada fayl nusxasi qanday yasaladi? 4 GB faylda nima bo'ladi?**
+    `Blob` uch bo'lakdan yasaladi: asl faylning boshi, bitta yangi bayt va
+    asl faylning qolgani. Bo'laklar faylga havola, nusxa emas. Ikkala
+    variant skanerning o'zi kabi 4 MiB bo'laklarda xeshlanadi. Xotira
+    to'lmaydi, asl fayl o'zgarmaydi.
+38. **Nega EICAR faylini saytga qo'ymadik?**
+    Antiviruslar uni zararli deb taniydi va saytning o'zini bloklashi
+    mumkin. Loyiha qoidasi ham zararli yoki test zararli faylni saqlamaslikni
+    talab qiladi. Saytda faqat uning xeshi va eicar.org ga havola bor.
+39. **84 ns qanday o'lchandi va nega JavaScript'dan o'lchanmadi?**
+    `timeLookups` C++ ichida million marta topiladigan va million marta
+    topilmaydigan xeshlarni qidiradi. JavaScript'dan WASM'ga har bir
+    chaqiruvning o'z narxi bor va u jadvalning tezligini yashirib qo'yardi.
+40. **Asosiy sahifa `engine.ts` dan biror narsa import qilsa nima bo'ladi?**
+    Agar u dvigatelga yetib boradigan narsa bo'lsa (masalan, `loadEngine`),
+    WASM yuklovchisi asosiy JS'ga tushadi va birinchi yuklanish
+    og'irlashadi. Sinovda 31,8 KB 43,1 KB ga aylandi. Oddiy konstantani
+    bugun tree-shaking qutqaradi, lekin biz bunga tayanmaymiz: umumiy
+    chegaralar `limits.ts` da turadi. `npm run size` esa asosiy JS'da WASM
+    yuklovchisining belgilari yo'qligini har safar tekshiradi.

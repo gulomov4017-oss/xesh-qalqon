@@ -4,15 +4,24 @@
 // into WASM memory, checks what comes back, and frees C++ objects.
 
 import createXqCore from './generated/xq-core.mjs';
+import {
+  HISTOGRAM_SLOTS,
+  MAX_COLLISION_BLOCKS,
+  MAX_DEMO_WORD_BYTES,
+  MAX_DEMO_WORDS,
+  TRACE_CHAIN_LIMIT,
+} from './limits';
 import type {
   Database as WasmDatabase,
+  HashDos as WasmHashDos,
   Hasher as WasmHasher,
   MainModule,
+  Spread as WasmSpread,
   TableStats as WasmTableStats,
 } from './generated/xq-core.mjs';
 
 /** Must equal kEngineAbiVersion in core/bindings/xq_bindings.cpp. */
-export const ENGINE_ABI_VERSION = 1;
+export const ENGINE_ABI_VERSION = 2;
 
 /** Largest database file accepted (a 1.2M-entry database is ~43 MB). */
 export const MAX_DB_BYTES = 256 * 1024 * 1024;
@@ -28,6 +37,61 @@ export class EngineError extends Error {
 }
 
 export type TableStats = Readonly<WasmTableStats>;
+export type Spread = Readonly<WasmSpread>;
+
+/** Polynomial hash vs digest bucket for 2^blocks "Aa"/"BB" strings (core/include/xq/lab.h). */
+export interface HashDosResult {
+  readonly blocks: number;
+  readonly buckets: number;
+  /** The polynomial hash every one of the strings has, in decimal. */
+  readonly sharedHash: string;
+  readonly polynomial: Spread;
+  readonly digest: Spread;
+  /** The first few of the strings. */
+  readonly sample: readonly string[];
+}
+
+/** One insert into the demonstration table. */
+export interface DemoStep {
+  /** Index into the words given. */
+  readonly word: number;
+  readonly sha256: string;
+  /** First 8 bytes of the digest as a number, in decimal. */
+  readonly bucketKey: string;
+  /** Bucket count before this insert. */
+  readonly buckets: number;
+  readonly bucket: number;
+  readonly duplicate: boolean;
+  /** Bucket count after a rehash this insert caused, else 0. */
+  readonly grewTo: number;
+}
+
+export interface DemoTable {
+  readonly buckets: number;
+  readonly steps: readonly DemoStep[];
+  /** For each bucket, the word indices in its chain, newest first. */
+  readonly chains: readonly (readonly number[])[];
+  readonly stats: TableStats;
+}
+
+/** The journey of one digest through the loaded table. */
+export interface HashTrace {
+  readonly sha256: string;
+  /** First 16 hex digits = the 8 bytes used as the bucket key. */
+  readonly bucketKeyHex: string;
+  /** The same number in decimal. */
+  readonly bucketKey: string;
+  readonly buckets: number;
+  readonly bucket: number;
+  /** Digests in that bucket, newest first (at most TRACE_CHAIN_LIMIT). */
+  readonly chain: readonly string[];
+  readonly chainTruncated: boolean;
+  /** 1-based position of the digest in the chain, 0 when absent. */
+  readonly position: number;
+  readonly result: LookupResult;
+}
+
+export { HISTOGRAM_SLOTS, MAX_COLLISION_BLOCKS, MAX_DEMO_WORD_BYTES, MAX_DEMO_WORDS, TRACE_CHAIN_LIMIT };
 
 export interface DatabaseInfo {
   readonly formatVersion: number;
@@ -99,6 +163,26 @@ const NO_BUCKET = 0xffffffff;
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
+
+function asNumber(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new EngineError('bad_result', 'the engine returned an unexpected value');
+  }
+  return value;
+}
+
+function asArray(value: unknown): unknown[] {
+  if (!Array.isArray(value)) {
+    throw new EngineError('bad_result', 'the engine returned an unexpected value');
+  }
+  return value;
+}
+
+function field(value: unknown, name: string): unknown {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined;
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
 
 function asByteView(value: unknown, minLength: number): Uint8Array {
   if (!(value instanceof Uint8Array) || value.length < minLength) {
@@ -254,6 +338,46 @@ export class SignatureDatabase {
     return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : [];
   }
 
+  /** Number of buckets of the loaded table, 0 when none. */
+  bucketCount(): number {
+    return this.#db.bucketCount();
+  }
+
+  /** Buckets per chain length 0 .. slots-2; the last slot is "slots-1 or more". */
+  chainHistogram(slots = HISTOGRAM_SLOTS): number[] {
+    return asArray(this.#db.chainHistogram(Math.max(1, Math.min(Math.trunc(slots), 64)))).map(asNumber);
+  }
+
+  /**
+   * Where a digest goes in the loaded table and what is found there: the
+   * bucket key, the bucket, the chain in that bucket and the lookup result.
+   * Null for anything that is not 64 hex digits; throws without a database.
+   */
+  trace(hex: string, bucketKeyDecimal: (hex: string) => string): HashTrace | null {
+    const sha256 = hex.trim().toLowerCase();
+    if (!HEX64.test(sha256)) {
+      return null;
+    }
+    const result = this.lookup(sha256);
+    const bucket = this.bucketOf(sha256);
+    if (bucket === null || !result.valid) {
+      return null;
+    }
+    const raw = this.chain(bucket, TRACE_CHAIN_LIMIT + 1);
+    const chain = raw.slice(0, TRACE_CHAIN_LIMIT);
+    return {
+      sha256,
+      bucketKeyHex: sha256.slice(0, 16),
+      bucketKey: bucketKeyDecimal(sha256),
+      buckets: this.bucketCount(),
+      bucket,
+      chain,
+      chainTruncated: raw.length > TRACE_CHAIN_LIMIT,
+      position: chain.indexOf(sha256) + 1,
+      result,
+    };
+  }
+
   /** Average lookup time measured inside WASM (no JS call overhead). */
   timeLookups(iterations: number): { hitNs: number; missNs: number } {
     const timing = this.#db.timeLookups(Math.max(1, Math.min(Math.trunc(iterations), 50_000_000)));
@@ -267,11 +391,78 @@ export class SignatureDatabase {
   }
 }
 
+/** The demonstrations of the "How it works" and "Lab" pages, run in C++. */
+export interface Lab {
+  /** XeshJadval's h = h*31 + c over the UTF-8 bytes, mod 2^64, in decimal. */
+  polynomialHash(text: string): string;
+  /** The table's bucket key (first 8 bytes) of a hex digest, in decimal. */
+  bucketKeyDecimal(hex: string): string;
+  hashDos(blocks: number): HashDosResult;
+  /** SHA-256 of each word inserted into a fresh SignatureTable. */
+  demoTable(words: readonly string[], initialBuckets: number): DemoTable;
+}
+
 export interface Engine {
   readonly abiVersion: number;
   readonly dbFormatVersion: number;
+  readonly lab: Lab;
   createHasher(): Sha256Hasher;
   createDatabase(): SignatureDatabase;
+}
+
+const HASH_DOS_SAMPLE = 8;
+
+function readDemoStep(value: unknown): DemoStep {
+  const sha256 = asString(field(value, 'sha256'));
+  if (!HEX64.test(sha256)) {
+    throw new EngineError('bad_result', 'the engine returned an unexpected value');
+  }
+  return {
+    word: asNumber(field(value, 'word')),
+    sha256,
+    bucketKey: asString(field(value, 'bucketKey')),
+    buckets: asNumber(field(value, 'buckets')),
+    bucket: asNumber(field(value, 'bucket')),
+    duplicate: field(value, 'duplicate') === true,
+    grewTo: asNumber(field(value, 'grewTo')),
+  };
+}
+
+function readStats(value: unknown): TableStats {
+  return {
+    entries: asNumber(field(value, 'entries')),
+    buckets: asNumber(field(value, 'buckets')),
+    emptyBuckets: asNumber(field(value, 'emptyBuckets')),
+    longestChain: asNumber(field(value, 'longestChain')),
+    averageChain: asNumber(field(value, 'averageChain')),
+    loadFactor: asNumber(field(value, 'loadFactor')),
+    averageProbes: asNumber(field(value, 'averageProbes')),
+    rehashCount: asNumber(field(value, 'rehashCount')),
+    memoryBytes: asNumber(field(value, 'memoryBytes')),
+  };
+}
+
+function createLab(wasm: MainModule): Lab {
+  return {
+    polynomialHash: (text) => wasm.polynomialHash(text),
+    bucketKeyDecimal: (hex) => wasm.bucketKeyDecimal(hex),
+    hashDos: (blocks) => {
+      const clamped = Math.max(1, Math.min(Math.trunc(blocks), MAX_COLLISION_BLOCKS));
+      const result: WasmHashDos = wasm.hashDos(clamped);
+      const sample = asArray(wasm.collidingStrings(clamped, HASH_DOS_SAMPLE)).map(asString);
+      return { ...result, sharedHash: asString(result.sharedHash), sample };
+    },
+    demoTable: (words, initialBuckets) => {
+      const list = words.slice(0, MAX_DEMO_WORDS);
+      const raw: unknown = wasm.demoTable(list, Math.max(2, Math.min(Math.trunc(initialBuckets), 1009)));
+      return {
+        buckets: asNumber(field(raw, 'buckets')),
+        steps: asArray(field(raw, 'steps')).map(readDemoStep),
+        chains: asArray(field(raw, 'chains')).map((chain) => asArray(chain).map(asNumber)),
+        stats: readStats(field(raw, 'stats')),
+      };
+    },
+  };
 }
 
 /** Instantiates the WebAssembly module. */
@@ -291,6 +482,7 @@ export async function loadEngine(): Promise<Engine> {
   return {
     abiVersion,
     dbFormatVersion: wasm.dbFormatVersion(),
+    lab: createLab(wasm),
     createHasher: () => new Sha256Hasher(new wasm.Hasher(), maxChunk),
     createDatabase: () => new SignatureDatabase(new wasm.Database()),
   };

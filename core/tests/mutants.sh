@@ -25,6 +25,9 @@ mutants=(
   "src/signature_db.cpp|s/if (is_unsafe_code_point(cp)) return false;//|bidi/control characters allowed in names"
   "src/signature_table.cpp|s/if (keys_.size() > heads_.size()) {/if (keys_.size() > 2 * heads_.size()) {/|table grows too late (load factor 2.0)"
   "src/signature_table.cpp|s/if (keys_\\[i\\] == key) {/if (keys_[i].bytes[0] == key.bytes[0]) {/|compares only the first byte of the key"
+  "src/lab.cpp|s/h = h \\* 31u + /h = h * 37u + /|lab: wrong polynomial multiplier (Aa and BB no longer collide)"
+  "src/lab.cpp|s/s.total_comparisons += static_cast<std::uint64_t>(l) \\* (l + 1) \\/ 2;/s.total_comparisons += l;/|lab: comparisons counted as chain length"
+  "src/signature_table.cpp|s/++out\\[std::min(length, slots - 1)\\];/if (length < slots) ++out[length];/|histogram: long chains dropped instead of counted in the last slot"
 )
 
 rm -rf "$work"

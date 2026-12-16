@@ -25,6 +25,15 @@ export function formatDecimal(value: number, lang: Lang): string {
   return lang === 'uz' ? fixed.replace('.', ',') : fixed;
 }
 
+/** A fixed number of decimal places: (0.7071, 3) -> "0,707" (uz) or "0.707" (en). */
+export function formatFixed(value: number, digits: number, lang: Lang): string {
+  if (!Number.isFinite(value)) {
+    return '—';
+  }
+  const fixed = value.toFixed(digits);
+  return lang === 'uz' ? fixed.replace('.', ',') : fixed;
+}
+
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 
 /**
@@ -109,4 +118,12 @@ export function parseIsoDay(iso: string): { year: number; month: number; day: nu
 export function monthName(month: number, lang: Lang): string {
   const names = lang === 'uz' ? MONTHS_UZ : MONTHS_EN;
   return names[month - 1] ?? '';
+}
+
+/** A Unix time (seconds) as YYYY-MM-DD in UTC, or null when it is not set. */
+export function isoDayFromUnix(seconds: number): string | null {
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return null;
+  }
+  return new Date(seconds * 1000).toISOString().slice(0, 10);
 }

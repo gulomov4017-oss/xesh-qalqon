@@ -5,10 +5,10 @@ the site computes each file's SHA-256 locally and looks it up in a database of
 known-malicious hashes. Files never leave your computer: hashing and lookup run
 entirely in your browser, in our own C++ engine compiled to WebAssembly.
 
-> Status: **work in progress — phase 4 of 7 (interface)**. The Scanner and
-> Hash lookup pages work, in Uzbek and English. The Database, How it works,
-> Lab and About pages arrive in phase 5; full documentation, screenshots and
-> an Uzbek README in phase 7.
+> Status: **work in progress — phase 5 of 7 (explanatory pages)**. All six
+> pages work, in Uzbek and English: Scanner, Hash lookup, Database, How it
+> works, Lab, and About & limitations. Offline support comes in phase 6;
+> full documentation, screenshots and an Uzbek README in phase 7.
 
 ## What exists now
 
@@ -16,7 +16,12 @@ entirely in your browser, in our own C++ engine compiled to WebAssembly.
 
 - `Sha256` — streaming SHA-256 written from FIPS 180-4.
 - `SignatureTable` — separate-chaining hash table keyed by 32-byte digests,
-  index-pool storage, automatic rehash at load factor > 1.0, statistics.
+  index-pool storage, automatic rehash at load factor > 1.0, statistics and
+  a chain-length histogram.
+- `xq::lab` — what the explanatory pages show, computed in C++: the
+  polynomial hash `h*31 + c`, strings that all collide under it ("Aa"/"BB"),
+  the HashDoS comparison, and a small table that starts with 7 buckets
+  ([ADR 0010](docs/adr/0010-explanatory-pages-run-in-the-engine.md)).
 - `SignatureDb` — validating loader for the binary database format
   ([docs/db-format.md](docs/db-format.md)).
 - `tools/xqdbcheck` — loads a database with that loader and prints JSON; the
@@ -34,10 +39,17 @@ is built to WebAssembly and runs only inside a Web Worker.
 - `src/workers/` — the scan worker.
 - `src/db/` — downloads `manifest.json` and the database it names (same
   origin only) and checks that they match before loading.
-- `src/ui/` — the interface (no framework): Scanner and Hash lookup pages,
-  Uzbek and English text, dark and light themes, JSON/CSV reports. Every
-  untrusted name reaches the page as text only, through one DOM helper
-  ([ADR 0009](docs/adr/0009-ui-design-direction.md)).
+- `src/ui/` — the interface (no framework), in Uzbek and English, with
+  dark and light themes. Every untrusted name reaches the page as text
+  only, through one DOM helper
+  ([ADR 0009](docs/adr/0009-ui-design-direction.md)). The pages:
+  - Scanner and Hash lookup, with JSON/CSV reports.
+  - Database: source, seal, licences, and the live table statistics,
+    compared with the Poisson model.
+  - How it works: the path file → SHA-256 → bucket → match, with real
+    values and a small table you fill yourself.
+  - Lab: one changed byte, HashDoS, and the EICAR self-test.
+  - About & limitations.
 - `index.html` — the site. `harness.html` + `src/harness/` — the phase 2
   developer page, kept for engine tests and benchmarks (not linked).
 

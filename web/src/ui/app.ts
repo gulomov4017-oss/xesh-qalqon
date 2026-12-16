@@ -5,11 +5,15 @@
 
 import type { ScanClient } from '../scan/scan-client';
 import { setAnnouncer } from './announce';
-import type { DbState, DbStore } from './db-state';
+import { LICENCE_FILES, type DbState, type DbStore } from './db-state';
 import { el, replaceChildren } from './dom';
-import { formatBytes, formatInteger, type Lang } from './format';
+import { formatBytes, formatInteger, isoDayFromUnix, type Lang } from './format';
 import { LANGS, catalog, currentLang, setLang, t } from './i18n/i18n';
 import { icon, type IconName } from './icons';
+import { AboutPage } from './pages/about';
+import { DatabasePage } from './pages/database';
+import { HowPage } from './pages/how';
+import { LabPage } from './pages/lab';
 import { LookupPage } from './pages/lookup';
 import { ScannerPage } from './pages/scanner';
 import { LANG_KEY, THEME_KEY, savePref, type StorageLike, type Theme } from './prefs';
@@ -22,21 +26,26 @@ interface Page {
   unmount(): void;
 }
 
-const NAV_ICON: Record<Route, IconName> = { scanner: 'scan', lookup: 'hash' };
-/** Licence files published next to this database (deploy/db-release.json). */
-const LICENCE_FILES: Readonly<Record<string, { notice: string; licence: string }>> = {
-  EMBER2024: { notice: 'db/NOTICE.txt', licence: 'db/LICENSE-EMBER2024.txt' },
+const NAV_ICON: Record<Route, IconName> = {
+  scanner: 'scan',
+  lookup: 'hash',
+  database: 'database',
+  how: 'how',
+  lab: 'lab',
+  about: 'info',
 };
 
 function routeTitle(route: Route): string {
-  return route === 'lookup' ? t().navLookup : t().navScanner;
-}
-
-function isoDayFromUnix(seconds: number): string | null {
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    return null;
-  }
-  return new Date(seconds * 1000).toISOString().slice(0, 10);
+  const m = t();
+  const titles: Record<Route, string> = {
+    scanner: m.navScanner,
+    lookup: m.navLookup,
+    database: m.navDatabase,
+    how: m.navHow,
+    lab: m.navLab,
+    about: m.navAbout,
+  };
+  return titles[route];
 }
 
 export interface AppOptions {
@@ -71,6 +80,12 @@ export class App {
     this.#pages = {
       scanner: new ScannerPage(options.session, options.db),
       lookup: new LookupPage(options.client, options.db),
+      database: new DatabasePage(options.client, options.db, (file) => {
+        void this.#loadOwn(file);
+      }),
+      how: new HowPage(options.client, options.db),
+      lab: new LabPage(options.client, options.db),
+      about: new AboutPage(),
     };
   }
 

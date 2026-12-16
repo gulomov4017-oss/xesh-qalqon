@@ -1,7 +1,7 @@
 // Page-side client for the scan worker: turns the message protocol into
 // promises and callbacks. The page never touches the engine directly.
 
-import type { DatabaseInfo, LookupResult, TableStats } from '../core/engine';
+import type { DatabaseInfo, DemoTable, HashDosResult, HashTrace, LookupResult, TableStats } from '../core/engine';
 import type { DbManifest } from '../db/manifest';
 import type { JobSummary, RequestErrorCode, WorkerRequest, WorkerResponse } from './protocol';
 import type { FileProgress, FileResult, ReadableBlob } from './scan-engine';
@@ -44,6 +44,17 @@ export interface DbLoaded {
 export interface DbStatus {
   readonly info: DatabaseInfo | null;
   readonly stats: TableStats | null;
+}
+
+export interface TableReport {
+  readonly stats: TableStats;
+  readonly histogram: readonly number[];
+}
+
+export interface LookupTiming {
+  readonly hitNs: number;
+  readonly missNs: number;
+  readonly iterations: number;
 }
 
 export interface ScanHandlers {
@@ -148,6 +159,47 @@ export class ScanClient {
     throw new ScanClientError('unexpected_reply');
   }
 
+  async tableReport(): Promise<TableReport> {
+    const reply = await this.#request((requestId) => ({ type: 'table-report', requestId }));
+    if (reply.type === 'table-report') {
+      return { stats: reply.stats, histogram: reply.histogram };
+    }
+    throw new ScanClientError('unexpected_reply');
+  }
+
+  async timeLookups(iterations: number): Promise<LookupTiming> {
+    const reply = await this.#request((requestId) => ({ type: 'time-lookups', requestId, iterations }));
+    if (reply.type === 'lookup-timing') {
+      return { hitNs: reply.hitNs, missNs: reply.missNs, iterations: reply.iterations };
+    }
+    throw new ScanClientError('unexpected_reply');
+  }
+
+  /** Null when the text is not a SHA-256. */
+  async trace(hash: string): Promise<HashTrace | null> {
+    const reply = await this.#request((requestId) => ({ type: 'trace', requestId, hash }));
+    if (reply.type === 'trace-result') {
+      return reply.trace;
+    }
+    throw new ScanClientError('unexpected_reply');
+  }
+
+  async hashDos(blocks: number): Promise<HashDosResult> {
+    const reply = await this.#request((requestId) => ({ type: 'hash-dos', requestId, blocks }));
+    if (reply.type === 'hash-dos-result') {
+      return reply.result;
+    }
+    throw new ScanClientError('unexpected_reply');
+  }
+
+  async demoTable(words: readonly string[], initialBuckets: number): Promise<DemoTable> {
+    const reply = await this.#request((requestId) => ({ type: 'demo-table', requestId, words, initialBuckets }));
+    if (reply.type === 'demo-table-result') {
+      return reply.demo;
+    }
+    throw new ScanClientError('unexpected_reply');
+  }
+
   scan(files: readonly { id: number; file: ReadableBlob }[], handlers: ScanHandlers = {}): ScanJob {
     const jobId = this.#nextId++;
     const done = new Promise<JobSummary>((resolve, reject) => {
@@ -246,6 +298,11 @@ export class ScanClient {
       case 'db-error':
       case 'db-status':
       case 'lookup-result':
+      case 'table-report':
+      case 'lookup-timing':
+      case 'trace-result':
+      case 'hash-dos-result':
+      case 'demo-table-result':
         this.#settle(data.requestId, data, null);
         break;
     }

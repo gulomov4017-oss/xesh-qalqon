@@ -4,7 +4,16 @@
 // Messages only come from our own page, but a check costs nothing and turns
 // a future bug into a clear 'bad-request' instead of a crash.
 
-import type { DatabaseInfo, DbLoadError, LookupResult, TableStats } from '../core/engine';
+import type {
+  DatabaseInfo,
+  DbLoadError,
+  DemoTable,
+  HashDosResult,
+  HashTrace,
+  LookupResult,
+  TableStats,
+} from '../core/engine';
+import { MAX_COLLISION_BLOCKS, MAX_DEMO_WORDS } from '../core/limits';
 import type { DbFetchError } from '../db/fetch-db';
 import type { DbManifest } from '../db/manifest';
 import type { FileProgress, FileResult, ReadableBlob } from './scan-engine';
@@ -20,6 +29,14 @@ export const MIN_CHUNK_SIZE = 64 * 1024;
 export const MAX_CHUNK_SIZE = 64 * 1024 * 1024;
 /** Longest manifest URL accepted. */
 export const MAX_URL_LENGTH = 2048;
+/** Lookups per timing run (Database page). */
+export const MIN_TIMING_ITERATIONS = 1000;
+export const MAX_TIMING_ITERATIONS = 5_000_000;
+/** Longest demonstration word accepted (the engine uses its first 64 bytes). */
+export const MAX_DEMO_WORD_LENGTH = 256;
+/** Bucket count a demonstration table may start with. */
+export const MIN_DEMO_BUCKETS = 2;
+export const MAX_DEMO_BUCKETS = 1009;
 
 export interface ScanFileRequest {
   readonly id: number;
@@ -44,7 +61,21 @@ export type WorkerRequest =
       /** Only for measurements; the worker's default is DEFAULT_CHUNK_SIZE. */
       readonly chunkSize?: number;
     }
-  | { readonly type: 'cancel'; readonly jobId: number };
+  | { readonly type: 'cancel'; readonly jobId: number }
+  /** Database page: table statistics and the chain-length histogram. */
+  | { readonly type: 'table-report'; readonly requestId: number }
+  | { readonly type: 'time-lookups'; readonly requestId: number; readonly iterations: number }
+  /** How it works: the way of one digest through the loaded table. */
+  | { readonly type: 'trace'; readonly requestId: number; readonly hash: string }
+  /** Lab: polynomial hash vs digest bucket for colliding strings. */
+  | { readonly type: 'hash-dos'; readonly requestId: number; readonly blocks: number }
+  /** How it works: a small table built from words. */
+  | {
+      readonly type: 'demo-table';
+      readonly requestId: number;
+      readonly words: readonly string[];
+      readonly initialBuckets: number;
+    };
 
 export interface JobSummary {
   readonly cancelled: boolean;
@@ -75,6 +106,23 @@ export type WorkerResponse =
       readonly stats: TableStats | null;
     }
   | { readonly type: 'lookup-result'; readonly requestId: number; readonly results: readonly LookupResult[] }
+  | {
+      readonly type: 'table-report';
+      readonly requestId: number;
+      readonly stats: TableStats;
+      /** Buckets per chain length 0..7, the last slot "8 or more". */
+      readonly histogram: readonly number[];
+    }
+  | {
+      readonly type: 'lookup-timing';
+      readonly requestId: number;
+      readonly hitNs: number;
+      readonly missNs: number;
+      readonly iterations: number;
+    }
+  | { readonly type: 'trace-result'; readonly requestId: number; readonly trace: HashTrace | null }
+  | { readonly type: 'hash-dos-result'; readonly requestId: number; readonly result: HashDosResult }
+  | { readonly type: 'demo-table-result'; readonly requestId: number; readonly demo: DemoTable }
   | { readonly type: 'progress'; readonly jobId: number; readonly progress: FileProgress }
   | { readonly type: 'file-result'; readonly jobId: number; readonly result: FileResult }
   | { readonly type: 'job-done'; readonly jobId: number; readonly summary: JobSummary }
@@ -93,6 +141,10 @@ function isRecord(value: unknown): value is Fields {
 
 function isId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function inRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
 function isReadableBlob(value: unknown): value is ReadableBlob {
@@ -167,6 +219,39 @@ export function parseRequest(data: unknown): WorkerRequest | null {
     case 'cancel': {
       const { jobId } = data;
       return isId(jobId) ? { type: 'cancel', jobId } : null;
+    }
+    case 'table-report': {
+      const { requestId } = data;
+      return isId(requestId) ? { type: 'table-report', requestId } : null;
+    }
+    case 'time-lookups': {
+      const { requestId, iterations } = data;
+      return isId(requestId) && inRange(iterations, MIN_TIMING_ITERATIONS, MAX_TIMING_ITERATIONS)
+        ? { type: 'time-lookups', requestId, iterations }
+        : null;
+    }
+    case 'trace': {
+      const { requestId, hash } = data;
+      return isId(requestId) && typeof hash === 'string' && hash.length <= MAX_HASH_STRING
+        ? { type: 'trace', requestId, hash }
+        : null;
+    }
+    case 'hash-dos': {
+      const { requestId, blocks } = data;
+      return isId(requestId) && inRange(blocks, 1, MAX_COLLISION_BLOCKS) ? { type: 'hash-dos', requestId, blocks } : null;
+    }
+    case 'demo-table': {
+      const { requestId, words, initialBuckets } = data;
+      if (!isId(requestId) || !Array.isArray(words) || words.length > MAX_DEMO_WORDS) {
+        return null;
+      }
+      const list: unknown[] = words;
+      if (!list.every((w): w is string => typeof w === 'string' && w.length <= MAX_DEMO_WORD_LENGTH)) {
+        return null;
+      }
+      return inRange(initialBuckets, MIN_DEMO_BUCKETS, MAX_DEMO_BUCKETS)
+        ? { type: 'demo-table', requestId, words: list, initialBuckets }
+        : null;
     }
     default:
       return null;

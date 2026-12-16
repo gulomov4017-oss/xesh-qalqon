@@ -187,7 +187,7 @@ export class ScannerPage {
       this.#toolbar,
       this.#tableWrap,
       this.#more,
-      el('p', { class: 'foot' }, icon('info'), el('span', {}, m.limitsNote)),
+      el('p', { class: 'foot' }, icon('info'), el('span', {}, m.limitsNote, ' ', el('a', { href: '#/about', id: 'limits-link' }, m.limitsLink))),
     );
     replaceChildren(container, section);
 

@@ -27,7 +27,7 @@ function hashOnce(bytes: Uint8Array): string {
 
 describe('engine', () => {
   it('reports the expected ABI and database format versions', () => {
-    expect(engine.abiVersion).toBe(1);
+    expect(engine.abiVersion).toBe(2);
     expect(engine.dbFormatVersion).toBe(1);
   });
 });

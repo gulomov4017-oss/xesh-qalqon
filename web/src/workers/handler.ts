@@ -5,7 +5,7 @@
 // (they share one hasher and one database). Cancel, status and lookups are
 // answered immediately; lookups only read the database.
 
-import { EngineError, type Engine, type LookupResult } from '../core/engine';
+import { EngineError, HISTOGRAM_SLOTS, type Engine, type LookupResult } from '../core/engine';
 import { DbFetchFailure, fetchDatabase, resolveManifestUrl, type FetchLike } from '../db/fetch-db';
 import type { DbManifest } from '../db/manifest';
 import { parseRequest, routingIds, type WorkerRequest, type WorkerResponse } from '../scan/protocol';
@@ -140,6 +140,23 @@ export function createHandler(engine: Engine, post: Post, options: HandlerOption
     post({ type: 'lookup-result', requestId: request.requestId, results });
   };
 
+  /** Runs a read-only request now; engine errors become request-error. */
+  const answer = (requestId: number, needsDatabase: boolean, reply: () => WorkerResponse): void => {
+    if (needsDatabase && !database.loaded) {
+      post({ type: 'request-error', requestId, jobId: null, code: 'no-database' });
+      return;
+    }
+    let message: WorkerResponse;
+    try {
+      message = reply();
+    } catch (error: unknown) {
+      const code = error instanceof EngineError && error.code === 'no_database' ? 'no-database' : 'engine-failed';
+      post({ type: 'request-error', requestId, jobId: null, code });
+      return;
+    }
+    post(message);
+  };
+
   return (data: unknown): void => {
     const request = parseRequest(data);
     if (request === null) {
@@ -168,6 +185,43 @@ export function createHandler(engine: Engine, post: Post, options: HandlerOption
         break;
       case 'lookup':
         lookupAll(request);
+        break;
+      case 'table-report':
+        answer(request.requestId, true, () => ({
+          type: 'table-report',
+          requestId: request.requestId,
+          stats: database.stats(),
+          histogram: database.chainHistogram(HISTOGRAM_SLOTS),
+        }));
+        break;
+      case 'time-lookups':
+        answer(request.requestId, true, () => ({
+          type: 'lookup-timing',
+          requestId: request.requestId,
+          ...database.timeLookups(request.iterations),
+          iterations: request.iterations,
+        }));
+        break;
+      case 'trace':
+        answer(request.requestId, true, () => ({
+          type: 'trace-result',
+          requestId: request.requestId,
+          trace: database.trace(request.hash, (hex) => engine.lab.bucketKeyDecimal(hex)),
+        }));
+        break;
+      case 'hash-dos':
+        answer(request.requestId, false, () => ({
+          type: 'hash-dos-result',
+          requestId: request.requestId,
+          result: engine.lab.hashDos(request.blocks),
+        }));
+        break;
+      case 'demo-table':
+        answer(request.requestId, false, () => ({
+          type: 'demo-table-result',
+          requestId: request.requestId,
+          demo: engine.lab.demoTable(request.words, request.initialBuckets),
+        }));
         break;
       case 'db-status':
         post({

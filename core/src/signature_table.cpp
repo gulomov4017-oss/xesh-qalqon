@@ -140,4 +140,19 @@ TableStats SignatureTable::stats() const {
     return s;
 }
 
+std::vector<std::size_t> SignatureTable::chain_histogram(std::size_t slots) const {
+    std::vector<std::size_t> out(slots, 0);
+    if (slots == 0) {
+        return out;
+    }
+    for (std::uint32_t head : heads_) {
+        std::size_t length = 0;
+        for (std::uint32_t i = head; i != kNoEntry; i = next_[i]) {
+            ++length;
+        }
+        ++out[std::min(length, slots - 1)];
+    }
+    return out;
+}
+
 }  // namespace xq

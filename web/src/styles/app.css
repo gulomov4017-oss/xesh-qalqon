@@ -970,28 +970,488 @@ button.badge:hover {
    The scanner table needs about 940 px (measured, both languages). The test
    is on the space next to the sidebar, not on the window. */
 
+/* --- Database, How it works, Lab, About (phase 5) ----------------------------------- */
+
+.cards {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.page > .card {
+  margin-top: 16px;
+}
+
+.card {
+  padding: 16px 18px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.card h2 {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.card h3 {
+  font-size: 13.5px;
+  font-weight: 650;
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card p {
+  margin: 8px 0 0;
+  max-width: 78ch;
+}
+
+.note {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.warn {
+  color: var(--err);
+}
+
+.ok-text svg.i {
+  color: var(--accent);
+}
+
+.result-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 1.5em;
+}
+
+.result-line svg.i {
+  margin-top: 2px;
+}
+
+.result-line:empty {
+  display: none;
+}
+
+.actions,
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.row input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+label.field {
+  display: block;
+  font-weight: 600;
+  margin-top: 12px;
+}
+
+.row.inline label.field {
+  margin-top: 0;
+}
+
+input[type="text"],
+select {
+  font: inherit;
+  color: inherit;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+input[type="text"]:focus-visible,
+select:focus-visible {
+  outline-offset: 0;
+  border-color: var(--focus);
+}
+
+pre.cmd {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  overflow-x: auto;
+}
+
+dl.facts {
+  display: grid;
+  grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr);
+  gap: 6px 18px;
+  margin: 12px 0 0;
+}
+
+dl.facts dt {
+  color: var(--muted);
+}
+
+dl.facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hash.wrap {
+  white-space: normal;
+  align-items: flex-start;
+}
+
+.digest,
+.hash.wrap .mono {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+mark {
+  color: inherit;
+  border-radius: 2px;
+}
+
+mark.key {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+mark.diff {
+  background: color-mix(in srgb, var(--mal) 26%, transparent);
+}
+
+.db-links {
+  overflow-wrap: anywhere;
+}
+
+ul.bullets,
+ol.bullets {
+  margin: 8px 0 0;
+  padding-left: 1.4em;
+  max-width: 78ch;
+}
+
+.bullets li + li {
+  margin-top: 4px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 4px 24px;
+}
+
+.split h3 svg.i {
+  color: var(--accent);
+}
+
+.split > div + div h3 svg.i {
+  color: var(--err);
+}
+
+/* small tables (histogram, HashDoS) */
+
+.tablewrap.plain {
+  max-width: 46rem;
+}
+
+table.grid td.num,
+table.grid th.num {
+  text-align: right;
+}
+
+table.grid tbody th {
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: normal;
+}
+
+table.hist td.bars {
+  width: 55%;
+  min-width: 8rem;
+}
+
+progress.bar {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+
+progress.bar + progress.bar {
+  margin-top: 3px;
+}
+
+progress.bar.theory::-webkit-progress-value {
+  background: var(--muted);
+}
+
+progress.bar.theory::-moz-progress-bar {
+  background: var(--muted);
+}
+
+progress.bar.bad::-webkit-progress-value {
+  background: var(--mal);
+}
+
+progress.bar.bad::-moz-progress-bar {
+  background: var(--mal);
+}
+
+table.dos td.num progress.bar {
+  margin-top: 4px;
+  min-width: 4rem;
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+table.grid thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.swatch.theory {
+  background: var(--muted);
+}
+
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 8px;
+}
+
+/* the journey */
+
+ol.journey {
+  counter-reset: step;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 10px;
+}
+
+ol.journey li {
+  counter-increment: step;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+ol.journey h3 {
+  margin-top: 8px;
+}
+
+ol.journey h3::before {
+  content: counter(step) ". ";
+  color: var(--accent);
+}
+
+ol.journey p {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.step-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+/* trace: the chain of one bucket */
+
+ol.chain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+ol.chain li {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+ol.chain li.hit {
+  border-color: var(--mal-line);
+  background: var(--mal-bg);
+  color: var(--mal);
+  font-weight: 600;
+}
+
+ol.chain li + li::before {
+  content: "→";
+  margin-right: 6px;
+  color: var(--muted);
+}
+
+ol.chain + p {
+  margin-top: 6px;
+}
+
+.family {
+  margin-left: 8px;
+}
+
+.fname {
+  font-weight: 600;
+}
+
+/* the phone-book demo */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chip {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.chip.new {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  font-weight: 600;
+}
+
+ol.buckets {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 6px;
+}
+
+li.bucket {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+li.bucket.empty {
+  border-style: dashed;
+}
+
+li.bucket .idx {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 2ch;
+  text-align: right;
+  line-height: 22px;
+}
+
+.demo-msg {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.card .demo-msg p {
+  margin-top: 2px;
+}
+
+/* Lab */
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0 12px;
+}
+
+.pair input {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.variant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+ul.samples {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+
+.dos-out .tablewrap {
+  margin-top: 12px;
+}
+
 @container main (max-width: 960px) {
-  thead {
+  /* Only the result tables become cards; small tables (histogram, HashDoS) stay tables. */
+  table.results thead {
     display: none;
   }
 
-  table,
-  tbody,
-  tr,
-  td {
+  table.results,
+  table.results tbody,
+  table.results tr,
+  table.results td {
     display: block;
   }
 
-  tbody tr {
+  table.results tbody tr {
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
   }
 
-  tbody tr:last-child {
+  table.results tbody tr:last-child {
     border-bottom: 0;
   }
 
-  td {
+  table.results td {
     border: 0;
     padding: 2px 0;
   }
@@ -1013,7 +1473,7 @@ button.badge:hover {
     box-shadow: none;
   }
 
-  td.num {
+  table.results td.num {
     text-align: left;
   }
 
@@ -1152,6 +1612,35 @@ button.badge:hover {
   }
 }
 
+@container main (max-width: 560px) {
+  dl.facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  dl.facts dd + dt {
+    margin-top: 8px;
+  }
+
+  .card {
+    padding: 14px 12px 16px;
+  }
+
+  table.grid th,
+  table.grid td {
+    padding: 7px 8px;
+  }
+
+  table.hist td.bars {
+    min-width: 4.5rem;
+  }
+
+  .actions .btn,
+  .row .btn {
+    min-height: 40px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1167,7 +1656,10 @@ button.badge:hover {
   .btn,
   .seg,
   .filters,
-  .tablewrap {
+  .tablewrap,
+  .card,
+  li.bucket,
+  .chip {
     border: 1px solid CanvasText;
   }
 

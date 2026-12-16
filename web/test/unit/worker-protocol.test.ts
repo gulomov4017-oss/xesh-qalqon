@@ -6,13 +6,18 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadEngine, type Engine } from '../../src/core/engine';
 import {
   MAX_CHUNK_SIZE,
+  MAX_DEMO_BUCKETS,
+  MAX_DEMO_WORD_LENGTH,
   MAX_HASH_STRING,
   MAX_LOOKUP_HASHES,
+  MAX_TIMING_ITERATIONS,
   MAX_URL_LENGTH,
   MIN_CHUNK_SIZE,
+  MIN_TIMING_ITERATIONS,
   parseRequest,
   type WorkerResponse,
 } from '../../src/scan/protocol';
+import { MAX_COLLISION_BLOCKS, MAX_DEMO_WORDS } from '../../src/core/limits';
 import { ScanClient, ScanClientError, type WorkerLike } from '../../src/scan/scan-client';
 import type { FileResult } from '../../src/scan/scan-engine';
 import { createHandler } from '../../src/workers/handler';
@@ -127,6 +132,18 @@ describe('request validation', () => {
     expect(parseRequest({ type: 'scan', jobId: 1, files: [], chunkSize: MAX_CHUNK_SIZE })).toMatchObject({
       chunkSize: MAX_CHUNK_SIZE,
     });
+    expect(parseRequest({ type: 'table-report', requestId: 4 })).toEqual({ type: 'table-report', requestId: 4 });
+    expect(parseRequest({ type: 'time-lookups', requestId: 5, iterations: MIN_TIMING_ITERATIONS })).toMatchObject({
+      iterations: MIN_TIMING_ITERATIONS,
+    });
+    expect(parseRequest({ type: 'trace', requestId: 6, hash: 'ab' })).toEqual({ type: 'trace', requestId: 6, hash: 'ab' });
+    expect(parseRequest({ type: 'hash-dos', requestId: 7, blocks: MAX_COLLISION_BLOCKS })).toMatchObject({ blocks: 16 });
+    expect(parseRequest({ type: 'demo-table', requestId: 8, words: ['Ali'], initialBuckets: 7 })).toEqual({
+      type: 'demo-table',
+      requestId: 8,
+      words: ['Ali'],
+      initialBuckets: 7,
+    });
   });
 
   it.each([
@@ -149,6 +166,18 @@ describe('request validation', () => {
     ['chunk size as text', { type: 'scan', jobId: 1, files: [], chunkSize: '4194304' }],
     ['manifest URL not a string', { type: 'load-db-url', requestId: 1, manifestUrl: new URL(MANIFEST_URL) }],
     ['manifest URL too long', { type: 'load-db-url', requestId: 1, manifestUrl: `${MANIFEST_URL}?${'a'.repeat(MAX_URL_LENGTH)}` }],
+    ['too few timing iterations', { type: 'time-lookups', requestId: 1, iterations: MIN_TIMING_ITERATIONS - 1 }],
+    ['too many timing iterations', { type: 'time-lookups', requestId: 1, iterations: MAX_TIMING_ITERATIONS + 1 }],
+    ['trace hash not a string', { type: 'trace', requestId: 1, hash: 42 }],
+    ['trace hash too long', { type: 'trace', requestId: 1, hash: 'a'.repeat(MAX_HASH_STRING + 1) }],
+    ['zero blocks', { type: 'hash-dos', requestId: 1, blocks: 0 }],
+    ['too many blocks', { type: 'hash-dos', requestId: 1, blocks: MAX_COLLISION_BLOCKS + 1 }],
+    ['demo words not an array', { type: 'demo-table', requestId: 1, words: 'Ali', initialBuckets: 7 }],
+    ['demo word not a string', { type: 'demo-table', requestId: 1, words: [{}], initialBuckets: 7 }],
+    ['demo word too long', { type: 'demo-table', requestId: 1, words: ['a'.repeat(MAX_DEMO_WORD_LENGTH + 1)], initialBuckets: 7 }],
+    ['too many demo words', { type: 'demo-table', requestId: 1, words: new Array<string>(MAX_DEMO_WORDS + 1).fill('a'), initialBuckets: 7 }],
+    ['demo buckets too large', { type: 'demo-table', requestId: 1, words: [], initialBuckets: MAX_DEMO_BUCKETS + 1 }],
+    ['demo buckets missing', { type: 'demo-table', requestId: 1, words: [] }],
   ])('rejects %s', (_name, message) => {
     expect(parseRequest(message)).toBeNull();
   });
@@ -168,7 +197,7 @@ describe('request validation', () => {
 describe('ScanClient with the worker handler', () => {
   it('starts, loads a database and reports it', async () => {
     const { client, worker } = newClient();
-    await expect(client.ready).resolves.toEqual({ abiVersion: 1, dbFormatVersion: 1 });
+    await expect(client.ready).resolves.toEqual({ abiVersion: 2, dbFormatVersion: 1 });
     expect(await client.status()).toEqual({ info: null, stats: null });
 
     const bytes = dbFile.slice().buffer;
@@ -325,6 +354,31 @@ describe('ScanClient with the worker handler', () => {
       { valid: true, found: false },
       { valid: false },
     ]);
+  });
+
+  it('answers the Database, How it works and Lab requests', async () => {
+    const { client } = newClient();
+    // Need a database: refused with a clear code until one is loaded.
+    await expect(client.tableReport()).rejects.toMatchObject({ code: 'no-database' });
+    await expect(client.timeLookups(MIN_TIMING_ITERATIONS)).rejects.toMatchObject({ code: 'no-database' });
+    await expect(client.trace(knownHex)).rejects.toMatchObject({ code: 'no-database' });
+    // Do not need one.
+    const dos = await client.hashDos(4);
+    expect(dos).toMatchObject({ blocks: 4, buckets: 17, polynomial: { longestChain: 16, usedBuckets: 1 } });
+    const demo = await client.demoTable(['Ali', 'Vali'], 7);
+    expect(demo.steps.map((step) => step.word)).toEqual([0, 1]);
+
+    await client.loadDatabase(dbFile.slice().buffer);
+    const report = await client.tableReport();
+    expect(report.stats.entries).toBe(1);
+    expect(report.histogram.reduce((a, b) => a + b, 0)).toBe(report.stats.buckets);
+    const timing = await client.timeLookups(MIN_TIMING_ITERATIONS);
+    expect(timing.iterations).toBe(MIN_TIMING_ITERATIONS);
+    expect(timing.hitNs).toBeGreaterThan(0);
+    expect(timing.missNs).toBeGreaterThan(0);
+    const trace = await client.trace(knownHex);
+    expect(trace).toMatchObject({ sha256: knownHex, position: 1, chain: [knownHex], result: { found: true, family: 'Synthetic.TestOnly' } });
+    expect(await client.trace('not a hash')).toBeNull();
   });
 
   it('a worker that fails to start rejects everything with a clear code', async () => {

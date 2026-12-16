@@ -254,3 +254,44 @@ XQ_TEST(table_copy_and_move_rule_of_zero) {
     CHECK_EQ(moved.size(), 2u);
     CHECK(moved.contains(make_digest(2, 2)));
 }
+
+XQ_TEST(table_chain_histogram) {
+    SignatureTable table(7);
+    CHECK(table.chain_histogram(0).empty());
+    std::vector<std::size_t> h = table.chain_histogram(3);
+    REQUIRE(h.size() == 3u);
+    CHECK_EQ(h[0], 7u);  // all empty
+    CHECK_EQ(h[1], 0u);
+    CHECK_EQ(h[2], 0u);
+
+    // Bucket keys 0, 7, 14 -> bucket 0 (chain of 3); 1 -> bucket 1; 9 -> bucket 2.
+    for (std::uint64_t prefix : {0u, 7u, 14u, 1u, 9u}) {
+        table.insert(make_digest(prefix, prefix), rec(0, 0));
+    }
+    h = table.chain_histogram(3);
+    CHECK_EQ(h[0], 4u);  // buckets 3..6
+    CHECK_EQ(h[1], 2u);  // buckets 1 and 2
+    CHECK_EQ(h[2], 1u);  // bucket 0: length 3 counts in the last slot (">= 2")
+    h = table.chain_histogram(5);
+    REQUIRE(h.size() == 5u);
+    CHECK_EQ(h[3], 1u);
+    CHECK_EQ(h[4], 0u);
+    h = table.chain_histogram(1);
+    REQUIRE(h.size() == 1u);
+    CHECK_EQ(h[0], 7u);  // one slot: every bucket
+
+    // Random keys: the histogram covers every bucket and every entry.
+    SignatureTable big;
+    SplitMix64 rng(7);
+    for (int i = 0; i < 5000; ++i) big.insert(rng.digest(), rec(0, 0));
+    const std::vector<std::size_t> hb = big.chain_histogram(64);
+    std::size_t buckets = 0;
+    std::size_t entries = 0;
+    for (std::size_t k = 0; k < hb.size(); ++k) {
+        buckets += hb[k];
+        entries += k * hb[k];
+    }
+    CHECK_EQ(buckets, static_cast<std::size_t>(big.bucket_count()));
+    CHECK_EQ(entries, big.size());
+    CHECK_EQ(hb[0], big.stats().empty_buckets);
+}

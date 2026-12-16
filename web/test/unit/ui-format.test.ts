@@ -102,6 +102,12 @@ describe('router', () => {
     expect(routeFromHash('')).toBe('scanner');
     expect(routeFromHash('#main')).toBe('scanner');
     expect(routeFromHash('#/LOOKUP')).toBe('scanner');
+    expect(routeFromHash('#/database')).toBe('database');
+    expect(routeFromHash('#/how-it-works')).toBe('how');
+    expect(routeFromHash('#/lab')).toBe('lab');
+    expect(routeFromHash('#/about')).toBe('about');
+    expect(routeFromHash('#/how')).toBe('scanner');
+    expect(new Set(ROUTES.map(hashFor)).size).toBe(ROUTES.length);
     for (const route of ROUTES) {
       expect(routeFromHash(hashFor(route))).toBe(route);
     }
