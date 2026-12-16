@@ -33,7 +33,7 @@ bug in the builder must never reach visitors.
    sample data, at least 50 % of the previous entry count.
 4. **Failure changes nothing.** The release assets are only replaced after
    the gate; a failed run leaves the previous database. The database is
-   uploaded before the manifest, and the deploy (phase 7) re-runs the gate
+   uploaded before the manifest, and the deploy re-runs the gate
    on the pair it downloads.
 5. **Least privilege.** The job that downloads and parses external data has
    a read-only token; only the publish job can write, and it only moves an

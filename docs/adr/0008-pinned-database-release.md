@@ -28,7 +28,9 @@ therefore says nothing about its content.
   site build, the files in `web/dist/db` are compared with the pin once more.
 - Changing the database therefore takes a reviewed commit that changes the
   pin. Replacing a release asset alone only makes the deploy fail.
-- The deploy runs only when started by hand until phase 7.
+- The deploy was started by hand until phase 7. Since then it runs after
+  every green CI run on `main` (and can still be started by hand); see
+  `docs/architecture.md`.
 
 ## Consequences
 

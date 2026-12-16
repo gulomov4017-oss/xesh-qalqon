@@ -1559,7 +1559,9 @@ ul.samples {
     min-width: 0;
   }
 
-  td.na {
+  /* Empty family / first-seen cells: nothing to show without the column
+     header. As specific as "table.results td" above, which would win. */
+  table.results td.na {
     display: none;
   }
 

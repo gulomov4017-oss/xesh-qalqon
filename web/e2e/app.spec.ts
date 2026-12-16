@@ -263,6 +263,12 @@ test('360 px wide: no sideways scrolling, the menu opens and closes', async ({ p
     { name: 'synthetic-17.txt', text: SYNTHETIC_17 },
   ]);
   await expect(page.locator('#results button.toggle')).toBeVisible();
+  // Stacked rows: every value shown has its label; empty ones are left out.
+  const notListed = page.locator('#results tr[data-status="not-in-list"]');
+  await expect(notListed.locator('td.na')).toHaveCount(2);
+  for (const cell of await notListed.locator('td.na').all()) {
+    await expect(cell).toBeHidden();
+  }
   await page.locator('#results button.toggle').click();
   await expect(page.locator('tr.details')).toBeVisible();
   expect(await overflow()).toBe(0);

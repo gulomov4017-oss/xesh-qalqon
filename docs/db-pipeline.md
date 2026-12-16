@@ -141,8 +141,8 @@ make ember-release                    # gate again, pin, write RELEASE_NOTES.md,
 asset). The release gets exactly the four pinned files, in this order:
 `signatures.bin`, `LICENSE-EMBER2024.txt`, `NOTICE.txt`, `manifest.json`.
 
-The deploy (`.github/workflows/deploy.yml`, started by hand until phase 7)
-runs `make release-db`, then builds the site:
+The deploy (`.github/workflows/deploy.yml`, after every green CI run on
+`main`, or by hand) runs `make release-db`, then builds the site:
 
 1. `build_db.py fetch-release` downloads
    `https://github.com/gulomov4017-oss/xesh-qalqon/releases/download/db-ember2024/<file>`
@@ -265,8 +265,9 @@ loaded database in place and shows the reason (`manifest_invalid`,
 
 - `ci.yml`: `make db-test` (110 tests) in the native job; `make sample-db`
   (build + gate) before the web build and e2e tests.
-- `deploy.yml`: by hand for now. Pinned release → gate → site build →
-  GitHub Pages ([Release and deploy](#release-and-deploy)).
+- `deploy.yml`: after every green CI run on `main`, or by hand. Pinned
+  release → gate → site build → GitHub Pages → check that every deployed
+  file is served as built ([Release and deploy](#release-and-deploy)).
 - `update-db.yml`: daily at 03:17 UTC and on demand. Without the secret it
   reports "nothing built" and succeeds. With it: download, build, gate,
   summary. Upload and release only when `XQ_PUBLISH_REAL_DB == 'true'`; the

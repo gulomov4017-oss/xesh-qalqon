@@ -1,9 +1,11 @@
 # CI: runs on every push and pull request.
-#   secrets  secret scan of the tree and the whole git history
+#   secrets  secret scan of the tree and the whole git history, plus the
+#            rules for these workflow files (tools/ci/test_workflows.py)
 #   native   C++ engine under sanitizers, cross-check, mutation check,
 #            database builder (Python) checked against the C++ loader
 #   web      the same engine built to WebAssembly, the worker and the page:
 #            unit tests, >4 GiB test, production build, size budget, e2e
+# A green run on main starts deploy.yml.
 name: CI
 
 on:
@@ -20,8 +22,9 @@ concurrency:
 
 jobs:
   secrets:
-    name: Secret scan
+    name: Secret scan and workflow rules
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # Actions are pinned to a full commit SHA: a tag can be moved to other
       # code later, a commit cannot.
@@ -30,7 +33,9 @@ jobs:
           fetch-depth: 0          # full history: a secret deleted later is still leaked
           persist-credentials: false
 
-      - name: Scanner self-tests
+      # Secret scanner, deploy check and workflow rules (actions pinned to
+      # a commit, read-only default permissions, no pull_request_target).
+      - name: CI tool tests and workflow rules
         run: make tools-test
 
       - name: Scan working tree and git history
@@ -39,6 +44,7 @@ jobs:
   native:
     name: C++ core (ASan + UBSan)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -73,6 +79,7 @@ jobs:
   web:
     name: WebAssembly + web
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -134,6 +141,19 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
+      # Includes offline use and updates through the service worker, and
+      # the Trusted Types / hostile-text checks.
       - name: End-to-end tests (production build in Chromium)
         working-directory: web
         run: npm run e2e
+
+      # Traces show each step, the page and its network: open one with
+      # `npx playwright show-trace trace.zip`.
+      - name: Keep the Playwright traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: playwright-traces
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 7

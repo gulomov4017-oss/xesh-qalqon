@@ -2,7 +2,10 @@
 
 Har bosqichning asosiy tushunchalari, oddiy tilda. Raqamlarning hammasi
 haqiqiy o'lchovlardan olingan (`make bench`, `make bench-web`,
-`npm run e2e:bench`, `make check`).
+`npm run e2e:bench`, `make check`, `docs/performance.md`).
+
+Har bosqich oxirida himoya savollari bor (jami 57 ta). Vaqt kam bo'lsa,
+eng oxiridagi "eng ehtimolli 15 savol" jadvalidan boshlang.
 
 ---
 
@@ -1050,3 +1053,191 @@ o'tdi. Demak test haqiqatan shu tekshiruvni qo'riqlaydi.
     (`scripts/e2e-update-server.mjs`) buyruq bilan `sw.js` versiyasini
     almashtiradi. Test esa panel → tugma → qayta yuklanish → eski kesh
     o'chirilishini tekshiradi.
+
+## 7-bosqich: CI/CD, hujjatlar va deploy
+
+### 1. CI: zavoddagi sifat nazorati
+
+Zavodda har bir mahsulot konveyerdan tushgach tekshiruvdan o'tadi. Nuqsonli
+mahsulot omborga bormaydi. CI (Continuous Integration — uzluksiz
+integratsiya) ham shunday: har bir push va pull request'da GitHub Actions
+`ci.yml` ni ishga tushiradi. Uch ish (job) parallel yuradi:
+
+- **secrets:** sirlar skaneri (butun git tarixi bilan) va workflow
+  qoidalari;
+- **native:** C++ testlari ASan/UBSan bilan, `sha256sum` bilan
+  solishtirish, mutatsiya tekshiruvi, baza yasovchi testlari;
+- **web:** WASM build, tiplar, lint, unit testlar, 4 GiB test, build,
+  hajm byudjeti, Playwright e2e.
+
+Har bir ishga vaqt chegarasi qo'yildi (10/30/45 daqiqa): osilib qolgan test
+soatlab resurs yemaydi. E2e yiqilsa, Playwright izlari (trace) artefakt
+sifatida 7 kun saqlanadi. Bu samolyotning "qora qutisi"ga o'xshaydi: nima
+bo'lganini keyin qadam-baqadam ko'rish mumkin.
+
+### 2. CD: imtihondan o'tgan talaba diplom oladi
+
+CD (Continuous Deployment — uzluksiz yetkazib berish) saytni avtomatik
+e'lon qiladi. Lekin faqat imtihondan o'tgan kod e'lon qilinadi:
+`deploy.yml` endi `workflow_run` bilan ishga tushadi, ya'ni "CI
+workflow'i `main` dagi push uchun **muvaffaqiyatli** tugaganda". Qizil CI —
+deploy yo'q.
+
+Deploy to'rt qadamdan iborat:
+
+1. **decide** — qaysi commit chiqadi.
+2. **build** — qotirilgan baza bilan build.
+3. **deploy** — GitHub Pages'ga e'lon qilish.
+4. **verify** — jonli saytni tekshirish.
+
+### 3. "Faqat main'ning uchi": eng so'nggi gazeta soni
+
+Kecha va bugungi gazeta bir vaqtda bosmaxonaga berildi, deylik. Kechagisi
+kechroq chiqsa, do'konda bugungisining o'rnini egallamasligi kerak.
+
+Ikki push ketma-ket bo'lsa, ikkala CI ham ishlaydi va eskisi kechroq
+tugashi mumkin. Shuning uchun `decide` qadami GitHub API'dan `main` ning
+hozirgi uchini so'raydi. Agar CI tekshirgan commit endi uch bo'lmasa,
+deploy qilinmaydi: yangi commit o'z navbatida o'zi chiqadi.
+
+### 4. Deploy'dan keyingi tekshiruv: posilkani ochib ko'rish
+
+Posilkani olganda ochib, ichidagi narsa buyurtma bilan bir xilligini
+tekshirasiz. `tools/ci/check_site.py` ham deploy'dan keyin jonli saytdagi
+**har bir faylni** yuklab oladi va build artefakti bilan bayt-bayt
+solishtiradi:
+
+- SHA-256 bir xil bo'lishi kerak;
+- to'g'ri Content-Type bo'lishi kerak (`.wasm` uchun `application/wasm`:
+  busiz brauzer WASM'ni yuklanish paytida kompilyatsiya qila olmaydi);
+- sayt ildizi `index.html` ni berishi kerak.
+
+GitHub Pages bir necha daqiqa eski fayllarni berib turishi mumkin.
+Shuning uchun skript 10 daqiqagacha qayta-qayta urinadi. Skriptning 10 ta
+testi bor: ular lokal HTTP server bilan ishlaydi.
+
+### 5. Action'ni SHA bilan qotirish: ko'cha belgisi va barmoq izi
+
+Teg (`v7`) — ko'cha belgisiga o'xshaydi: uni kimdir kechasi boshqa uyga
+burib qo'yishi mumkin. Commit SHA esa barmoq izi: o'zgarmaydi. Shuning
+uchun har bir `uses:` 40 belgili SHA bilan yoziladi.
+
+`tools/ci/test_workflows.py` buni har CI'da tekshiradi:
+
+- har bir action SHA bilan qotirilgan va versiya izohi bor;
+- standart ruxsat `contents: read`;
+- `pull_request_target` yo'q (u fork'dagi begona kodni yozish huquqi
+  bilan ishlatadi);
+- har bir `checkout` tokenni saqlab qolmaydi (`persist-credentials:
+  false`).
+
+Test birinchi yozilganda o'z izohimdagi "pull_request_target" so'zini
+ham ushladi. Shuning uchun u endi izoh qatorlarini o'qimaydi.
+
+### 6. Eng kam huquq: mehmonxona kartasi
+
+Mehmonxona kartasi faqat o'z xonangizni ochadi, butun binoni emas.
+Workflow'larda ham standart huquq faqat o'qish. Yozish huquqi
+(`pages: write`, `id-token: write`) faqat deploy qiladigan ishda beriladi.
+
+### 7. Dependabot: dorilarning yaroqlilik muddatini kuzatuvchi
+
+Dependabot har hafta npm paketlari va action'lar uchun yangi versiya
+chiqqanmi, deb qaraydi va pull request ochadi. U o'zi hech narsani
+o'rnatmaydi: har bir yangilanish CI'dan o'tishi va siz tasdiqlashingiz
+kerak.
+
+### 8. CSS ustuvorligi (specificity): kim kattaroq lavozimda
+
+Ikki rahbar qarama-qarshi buyruq bersa, lavozimi kattarog'iniki bajariladi.
+CSS'da ham `table.results td { display: block }` (bitta klass, ikki teg)
+`td.na { display: none }` (bitta klass, bitta teg) dan "kattaroq". Shuning
+uchun telefonda bo'sh "Oila" va "Birinchi ko'rilgan" kataklari yorliqsiz
+"—" bo'lib ko'rinib qolgan edi.
+
+Buni README uchun skrinshot olayotganda payqadim. Qoida
+`table.results td.na` qilindi va 360 px e2e testiga tekshiruv qo'shildi.
+Test tuzatishsiz yiqiladi, tuzatish bilan o'tadi.
+
+### 9. Tahdid modeli: qaysi eshiklarni qulflaymiz
+
+Uyni qo'riqlashdan oldin nima qimmatli, kim kirmoqchi va qaysi eshiklar
+borligini yozib chiqasiz. `docs/threat-model.md` ham shunday tuzilgan:
+
+- aktivlar: fayllar, natijaning to'g'riligi, sayt kodi, kalit;
+- hujumchilar: fayl muallifi, baza muallifi, tarmoq, ta'minot zanjiri;
+- chegaralar va har bir tahdidga qarshi chora.
+
+U nimani **qilmasligimizni** ham ochiq aytadi:
+
+- noma'lum zararli dasturni aniqlamaymiz;
+- buzilgan qurilmani himoya qilmaymiz;
+- repoga yozish huquqi bor odamdan himoya yo'q;
+- clickjacking'dan himoya yo'q: `<meta>` CSP'da `frame-ancestors`
+  ishlamaydi.
+
+Halol cheklov — yaxshi xavfsizlik hujjatining belgisi.
+
+### Himoya savollari (7-bosqich)
+
+51. **Kod qanday qilib saytga chiqadi?**
+    Push → `ci.yml` (uch ish). Agar `main` da yashil bo'lsa →
+    `deploy.yml`:
+    1. `decide`: commit hali `main` ning uchimi?
+    2. `build`: qotirilgan EMBER2024 bazasi va darvoza bilan.
+    3. `deploy`: GitHub Pages.
+    4. `verify`: har bir faylni jonli saytdan solishtirish.
+
+    Qizil CI yoki eski commit deploy qilinmaydi.
+52. **Nega deploy `push` da emas, `workflow_run` da ishga tushadi?**
+    `push` da u CI bilan parallel ishlardi va testlari yiqilgan kod ham
+    chiqib ketishi mumkin edi. `workflow_run` CI tugashini kutadi,
+    `conclusion == 'success'`, `event == 'push'` va shu repozitoriy
+    ekanini tekshiradi.
+53. **Deploy muvaffaqiyatli bo'lgani saytning to'g'ri ishlashini isbotlaydimi?**
+    Yo'q, shuning uchun `verify` ishi bor: u jonli saytdagi har bir
+    faylni artefakt bilan SHA-256 bo'yicha solishtiradi va `.wasm`,
+    `.js`, `.html` turlarini tekshiradi. Pages kechiksa, 10 daqiqagacha
+    kutadi.
+54. **Action'ni teg bilan emas, SHA bilan yozish nega muhim?**
+    Teg ko'chirilishi mumkin: action egasining akkaunti buzilsa, `v7`
+    boshqa kodga ishora qiladi va u bizning tokenimiz bilan ishlaydi.
+    SHA o'zgarmaydi. `test_workflows.py` har CI'da buni tekshiradi.
+55. **Dependabot xavfsizlikni qanday oshiradi va qanday xavf tug'diradi?**
+    Eski, zaif versiyalarda qolib ketmaymiz. Lekin yangi versiya ham
+    buzilgan bo'lishi mumkin. Shuning uchun u faqat PR ochadi: CI to'liq
+    o'tishi va inson tasdiqlashi kerak. Paketlar faqat build vositasi,
+    saytga tashrif buyuruvchining brauzerida npm kodi ishlamaydi.
+56. **Tahdid modelida nimani himoya qilmasligingizni nega yozdingiz?**
+    Foydalanuvchi va baholovchi chegaralarni bilishi kerak. Yashirilgan
+    cheklov soxta ishonch beradi. Masalan, `frame-ancestors` `<meta>`
+    CSP'da ishlamaydi, shuning uchun saytni boshqa sayt ramkaga solishi
+    mumkin. Lekin bunda o'g'irlanadigan narsa yo'q: akkaunt yo'q, server
+    yo'q, fayllar qurilmadan chiqmaydi.
+57. **Skrinshot olayotganda topilgan xato nimani o'rgatdi?**
+    Testlar tekshirmagan joyni ko'z bilan ko'rish ham kerak. CSS
+    ustuvorligi tufayli bo'sh kataklar yashirilmagan edi. Tuzatishdan
+    keyin xuddi shu holat uchun e2e tekshiruv yozildi va uning xatoni
+    ushlashi tuzatishni vaqtincha olib tashlab sinaldi.
+
+## Himoyaga tayyorgarlik: eng ehtimolli 15 savol
+
+Vaqt kam bo'lsa, avval shularni takrorlang (raqam — yuqoridagi savol):
+
+| # | Savol | Asosiy fikr |
+|---:|---|---|
+| 1 | Nega SHA-256'ni kutubxonadan olmadingiz? | O'zimiz yozdik, NIST vektorlari va `sha256sum` bilan isbotladik |
+| 2 | Nega bu yerda xesh funksiya kerak emas? | SHA-256 allaqachon tekis: birinchi 8 bayt mod tub son |
+| 3 | HashDoS nima va sizda xavfi bormi? | `h·31 + c` da "Aa"="BB"; bizda kalitni foydalanuvchi bermaydi |
+| 4 | Nega ko'rsatkich o'rniga indeks? | Bitta pul (pool), 32-bit indekslar, kam xotira va kam ajratish |
+| 6 | Testlaringiz ishlashini qanday bilasiz? | Mutatsiya tekshiruvi: 12 ta ataylab xato, hammasi ushlandi |
+| 8 | Nega JavaScript emas, WebAssembly? | Bir xil C++ kod native va brauzerda, tez, loyiha qoidasi |
+| 9 | Nega Web Worker? | Xeshlash sahifani muzlatmaydi, bekor qilish mumkin |
+| 16 | Nega MalwareBazaar bazasi hozir saytda yo'q? | abuse.ch roziligi kerak; hozircha EMBER2024 |
+| 25 | Nega natija "xavfsiz" emas? | Faqat ma'lum fayllar topiladi; 1 bayt o'zgarsa topilmaydi |
+| 26 | Fayl nomi `<script>` bo'lsa nima bo'ladi? | Faqat `textContent`, Trusted Types, e2e test |
+| 32 | α = 1,000 va rehash 0 nimani anglatadi? | Yuklovchi hajmni sarlavhadan oldindan biladi |
+| 34 | Bitta bayt o'zgarsa nega ~128 bit farq qiladi? | Ko'chki effekti, shu sabab o'zgartirilgan nusxa topilmaydi |
+| 41 | Service worker nima saqlaydi? | Sayt fayllari va bitta tekshirilgan baza juftligi |
+| 46 | Trusted Types CSP'dan nimasi bilan farq qiladi? | Xavfli DOM joylariga oddiy satrni brauzer taqiqlaydi |
+| 51 | Kod qanday qilib saytga chiqadi? | CI yashil → decide → build → deploy → verify |
